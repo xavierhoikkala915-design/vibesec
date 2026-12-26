@@ -93,8 +93,8 @@ class BrowserWorker:
 
     def _emit(self, kind: str, message: str, **details) -> None:
         message = re.sub(
-            r"(?i)(api[_-]?key|access[_-]?token|refresh[_-]?token|authorization|password|secret)\\s*[:=]\\s*[^\\s,;]+",
-            r"\\1=[redacted]", str(message)
+            r"(?i)(api[_-]?key|access[_-]?token|refresh[_-]?token|authorization|password|secret)\s*[:=]\s*[^\s,;]+",
+            r"\1=[redacted]", str(message)
         )
         if "url" in details:
             details["url"] = self.safe_url(details["url"])
