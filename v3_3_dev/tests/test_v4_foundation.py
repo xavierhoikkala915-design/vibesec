@@ -69,6 +69,8 @@ class VibeSecV4FoundationTests(unittest.TestCase):
         self.assertIn('api("/api/assistant"', source)
         self.assertIn("function switchWorkspaceTab", source)
         self.assertIn('id="settingsWorkspace"', source)
+        self.assertIn('id="mainLayout" style="display:none"', source)
+        self.assertNotIn("#mainLayout{display:none}", source)
 
     def test_assistant_chat_modes_are_server_supported(self):
         source = (ROOT / "vibesec_v33" / "server.py").read_text(encoding="utf-8")
