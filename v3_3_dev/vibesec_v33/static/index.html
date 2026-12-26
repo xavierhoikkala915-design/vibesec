@@ -500,7 +500,12 @@ function addBubble(role, text) {
 }
 async function hudContext() {
   try {
-    if (selectedMode === "browser") return JSON.stringify(await api("/api/browser/inspect"));
+    if (selectedMode === "browser") {
+      const context = {};
+      try { context.playwright = await api("/api/browser/inspect"); } catch (_) {}
+      try { context.chromeTab = (await api("/api/extension/context")).page; } catch (_) {}
+      return JSON.stringify(context);
+    }
     if (selectedMode === "narrator") return JSON.stringify({events: eventsCache.slice(0, 30), workflows: (await api("/api/workflows")).workflows.slice(0, 10)});
     if (selectedMode === "findings") return JSON.stringify((await api("/api/findings")).findings.slice(0, 30));
     if (selectedMode === "javascript") return "Current JS Lab draft:\n" + document.getElementById("jsSource").value.slice(0, 10000);
@@ -657,11 +662,23 @@ async function refreshWorkflowHistory() {
     });
   } catch (error) { status("workflowOutput", error.message); }
 }
+async function refreshExtensionContext() {
+  try {
+    const result = await api("/api/extension/context");
+    if (result.page) {
+      status("extensionStatus", "Attached tab: " + result.page.title + " · " + result.page.origin);
+    }
+  } catch (_) {}
+}
 async function refreshAll() {
   if (polling) return;
   polling = true;
-  try { await refreshHealth(); await refreshEvents(); await refreshWorkflowHistory(); }
-  finally { polling = false; }
+  try {
+    await refreshHealth();
+    await refreshEvents();
+    await refreshWorkflowHistory();
+    await refreshExtensionContext();
+  } finally { polling = false; }
 }
 document.getElementById("hudPrompt").addEventListener("keydown", function(event) {
   if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); sendHudMessage(); }
