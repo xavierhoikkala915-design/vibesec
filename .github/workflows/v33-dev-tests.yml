@@ -46,5 +46,34 @@ jobs:
       - name: Validate extension manifest JSON
         run: python -m json.tool v3_3_dev/extension/manifest.json > /dev/null
 
+      - name: Check browser UI and extension JavaScript syntax
+        run: |
+          python - <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+
+          class ScriptExtractor(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.active = False
+                  self.parts = []
+              def handle_starttag(self, tag, attrs):
+                  if tag.lower() == "script":
+                      self.active = True
+              def handle_endtag(self, tag):
+                  if tag.lower() == "script":
+                      self.active = False
+              def handle_data(self, data):
+                  if self.active:
+                      self.parts.append(data)
+
+          parser = ScriptExtractor()
+          parser.feed(Path("v3_3_dev/vibesec_v33/static/index.html").read_text(encoding="utf-8"))
+          Path("/tmp/vibesec-v33-ui.js").write_text("\\n".join(parser.parts), encoding="utf-8")
+          PY
+          node --check /tmp/vibesec-v33-ui.js
+          node --check v3_3_dev/extension/sidepanel.js
+          node --check v3_3_dev/extension/service_worker.js
+
       - name: Check shell script syntax
         run: bash -n v3_3_dev/setup.sh v3_3_dev/start.sh
