@@ -6,9 +6,10 @@ on:
     paths:
       - "v3_3_dev/**"
       - "VIBESEC_v3.4_*.md"
+      - "VIBESEC_v4.0_*.md"
       - ".github/workflows/v34-desktop-ci.yml"
   pull_request:
-    branches: [v3.4-desktop-dev]
+    branches: [v3.4-desktop-dev, v4.0-dev]
     paths:
       - "v3_3_dev/**"
       - "VIBESEC_v3.4_*.md"

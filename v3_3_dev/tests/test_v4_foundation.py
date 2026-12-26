@@ -35,6 +35,16 @@ class VibeSecV4FoundationTests(unittest.TestCase):
             self.assertNotIn("provider_key", values)
             self.assertTrue(store.load()["reduce_motion"])
 
+    def test_unhashable_preference_values_are_ignored(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "settings.json"
+            path.write_text('{"accent": ["invalid"], "theme": "graphite"}', encoding="utf-8")
+            store = SettingsStore(path)
+            self.assertEqual(store.load()["theme"], "graphite")
+            self.assertEqual(store.load()["accent"], "cyan")
+            updated = store.update({"accent": {"invalid": "object"}})
+            self.assertEqual(updated["accent"], "cyan")
+
     def test_settings_defaults_are_safe(self):
         self.assertEqual(DEFAULTS["startup_mode"], "ask")
         self.assertTrue(DEFAULTS["auto_start_ai"])

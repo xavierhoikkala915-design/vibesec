@@ -36,7 +36,7 @@ class SettingsStore:
             if isinstance(raw, dict):
                 for key, value in raw.items():
                     allowed = self.ALLOWED.get(key)
-                    if allowed is not None and value in allowed and type(value) is type(next(iter(allowed))):
+                    if allowed is not None and type(value) is type(next(iter(allowed))) and value in allowed:
                         result[key] = value
         except (OSError, ValueError, TypeError):
             pass
@@ -46,7 +46,7 @@ class SettingsStore:
         result = self.load()
         for key, value in changes.items():
             allowed = self.ALLOWED.get(key)
-            if allowed is not None and value in allowed and type(value) is type(next(iter(allowed))):
+            if allowed is not None and type(value) is type(next(iter(allowed))) and value in allowed:
                 result[key] = value
         self.path.parent.mkdir(parents=True, exist_ok=True)
         temporary = self.path.with_suffix(".tmp")

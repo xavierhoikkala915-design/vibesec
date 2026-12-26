@@ -292,6 +292,8 @@ class LauncherController:
         self.startup.hide()
         self.main_window = MainWindow()
         self.main_window.setWindowIcon(QIcon(str(ICON_PATH)))
+        self._install_main_menu()
+        self._apply_desktop_preferences()
         values = self.store.load()
         if mode == "app":
             self.application.setQuitOnLastWindowClosed(True)
@@ -310,6 +312,54 @@ class LauncherController:
         self._install_tray()
         self.wait_started = 0
         self.web_timer.start(400)
+
+    def _install_main_menu(self):
+        menu = self.main_window.menuBar().addMenu("VibeSec")
+        preferences = QAction("Preferences…", self.main_window)
+        preferences.triggered.connect(self.open_preferences)
+        menu.addAction(preferences)
+        menu.addSeparator()
+        web = QAction("Open Web Studio", self.main_window)
+        web.triggered.connect(self.open_web)
+        menu.addAction(web)
+        exit_action = QAction("Stop Services & Exit", self.main_window)
+        exit_action.triggered.connect(self.shutdown)
+        menu.addAction(exit_action)
+
+    def _apply_desktop_preferences(self):
+        if self.main_window is None:
+            return
+        values = self.store.load()
+        accents = {
+            "cyan": ("#087e9c", "#159dbd"),
+            "violet": ("#6d42b5", "#9870e8"),
+            "emerald": ("#087c65", "#22b58f"),
+            "amber": ("#9a6411", "#d69b2d"),
+        }
+        backgrounds = {
+            "midnight": "#10141d",
+            "deep-space": "#081322",
+            "graphite": "#17191f",
+        }
+        accent, border = accents.get(values["accent"], accents["cyan"])
+        background = backgrounds.get(values["theme"], backgrounds["midnight"])
+        marker = "/* VibeSec 4.0 preferences */"
+        current = self.main_window.styleSheet().split(marker)[0]
+        extra = (
+            marker
+            + f" QMainWindow {{ background: {background}; }}"
+            + f" QPushButton#primaryButton {{ background: {accent}; border-color: {border}; }}"
+            + f" QListWidget#navigation::item:selected {{ background: {accent}; color: #ffffff; }}"
+        )
+        self.main_window.setStyleSheet(current + extra)
+
+    def open_preferences(self):
+        parent = self.main_window or self.browser_window or self.startup
+        dialog = SettingsDialog(self.store, parent)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            self._apply_desktop_preferences()
+            if self.main_window is not None:
+                self.main_window.append_log("VibeSec 4.0 preferences saved. Startup and AI auto-start changes apply on the next launch.")
 
     def _install_tray(self):
         if not QSystemTrayIcon.isSystemTrayAvailable():
