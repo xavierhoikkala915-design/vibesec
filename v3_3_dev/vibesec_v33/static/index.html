@@ -91,7 +91,7 @@ header{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-c
         </div>
         <div class="field" style="margin-top:8px"><label>Description / reproduction notes</label><textarea id="findingDescription" style="min-height:75px" placeholder="Describe what you observed. Separate verified facts from hypotheses."></textarea></div>
         <div class="field" style="margin-top:8px"><label>Recommendation</label><textarea id="findingRecommendation" style="min-height:65px" placeholder="Suggested remediation or follow-up verification"></textarea></div>
-        <div class="row wrap" style="margin-top:8px"><button class="primary" onclick="saveFinding()">Save finding</button><button onclick="refreshProjectsFindings()">Refresh findings</button><button onclick="exportReport('markdown')">Export Markdown</button><button onclick="exportReport('json')">Export JSON</button></div>
+        <div class="row wrap" style="margin-top:8px"><button class="primary" onclick="saveFinding()">Save finding</button><button onclick="refreshProjectsFindings()">Refresh findings</button><button onclick="exportReport('markdown')">Export Markdown</button><button onclick="exportReport('json')">Export JSON</button><button onclick="exportReport('html')">Export HTML</button></div>
         <div id="findingList" class="eventList" style="margin-top:10px"><div class="muted tiny">No findings loaded.</div></div>
         <pre id="reportOutput" class="resultBox" style="margin-top:8px">Reports are saved locally in the VibeSec evidence folder.</pre>
       </div>
