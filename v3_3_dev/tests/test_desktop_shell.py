@@ -8,6 +8,7 @@ DESKTOP_APP = ROOT / "desktop" / "app.py"
 BROWSER = ROOT / "vibesec_v33" / "browser.py"
 SERVER = ROOT / "vibesec_v33" / "server.py"
 BROWSER_UI = ROOT / "vibesec_v33" / "static" / "index.html"
+WORKSPACES = ROOT / "desktop" / "workspaces.py"
 
 
 class DesktopShellStaticTests(unittest.TestCase):
@@ -58,6 +59,36 @@ class DesktopShellStaticTests(unittest.TestCase):
             self.assertIn(control, source)
         self.assertIn("self.browser_lab_page = page", source)
         self.assertIn("self.nav.setCurrentRow(2)", source)
+
+    def test_desktop_workspace_module_compiles(self):
+        source = WORKSPACES.read_text(encoding="utf-8")
+        compile(source, str(WORKSPACES), "exec")
+
+    def test_all_sidebar_pages_are_connected_to_native_workspaces(self):
+        app = DESKTOP_APP.read_text(encoding="utf-8")
+        workspaces = WORKSPACES.read_text(encoding="utf-8")
+        expected = (
+            "AIStudioPage", "BrowserLabPage", "ChromeCompanionPage",
+            "JavaScriptLabPage", "AutomationCenterPage", "SecurityAnalyzerPage",
+            "ProjectsPage", "FindingsPage", "ReportsPage",
+            "TerminalWorkspacePage", "SettingsPage",
+        )
+        for page in expected:
+            self.assertIn(page, app)
+            self.assertIn(f"class {page}(", workspaces if page != "BrowserLabPage" else app)
+        self.assertNotIn("This workspace is in the v3.4 integration queue", app)
+
+    def test_workspace_module_uses_existing_backend_features(self):
+        source = WORKSPACES.read_text(encoding="utf-8")
+        for endpoint in (
+            "/api/assistant", "/api/extension/context", "/api/extension/pairing",
+            "/api/browser/js", "/api/extension/execute", "/api/workflow/run",
+            "/api/browser/security", "/api/projects", "/api/scope/add",
+            "/api/findings", "/api/report/export", "/api/health",
+        ):
+            self.assertIn(endpoint, source)
+        self.assertIn("shell=False", source)
+        self.assertIn("class ApiWorker(QThread):", source)
 
     def test_browser_lab_exposes_tab_management(self):
         browser = BROWSER.read_text(encoding="utf-8")
