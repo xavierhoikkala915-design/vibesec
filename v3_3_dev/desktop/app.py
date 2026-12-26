@@ -8,8 +8,8 @@ import urllib.request
 import webbrowser
 from pathlib import Path
 
-from PySide6.QtCore import QProcess, QTimer, Qt, Signal, QObject
-from PySide6.QtGui import QAction, QFont
+from PySide6.QtCore import QProcess, QTimer, Qt, Signal, QObject, QUrl
+from PySide6.QtGui import QAction, QDesktopServices, QFont
 from PySide6.QtWidgets import (
     QApplication, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit,
     QMainWindow, QMessageBox, QPushButton, QPlainTextEdit, QStackedWidget,
@@ -140,10 +140,65 @@ class BrowserLabPage(QWidget):
         navigate_row.addWidget(self.navigate_button)
         root.addLayout(navigate_row)
 
+        control_label = QLabel("BROWSER CONTROLS")
+        control_label.setObjectName("cardTitle")
+        root.addWidget(control_label)
+        control_row = QHBoxLayout()
+        self.back_button = QPushButton("← Back")
+        self.back_button.clicked.connect(lambda: self.control_browser("back"))
+        self.forward_button = QPushButton("Forward →")
+        self.forward_button.clicked.connect(lambda: self.control_browser("forward"))
+        self.reload_button = QPushButton("↻ Reload")
+        self.reload_button.clicked.connect(lambda: self.control_browser("reload"))
+        self.stop_loading_button = QPushButton("Stop Loading")
+        self.stop_loading_button.clicked.connect(lambda: self.control_browser("stop"))
+        for button in (self.back_button, self.forward_button, self.reload_button, self.stop_loading_button):
+            control_row.addWidget(button)
+        root.addLayout(control_row)
+
+        tools_label = QLabel("PAGE TOOLS")
+        tools_label.setObjectName("cardTitle")
+        root.addWidget(tools_label)
+        tools_row = QHBoxLayout()
+        self.inspect_button = QPushButton("Inspect Page")
+        self.inspect_button.clicked.connect(self.inspect_active_page)
+        self.screenshot_button = QPushButton("Capture Screenshot")
+        self.screenshot_button.clicked.connect(self.capture_screenshot)
+        self.security_button = QPushButton("Security Headers")
+        self.security_button.clicked.connect(self.review_security)
+        self.events_button = QPushButton("Activity Events")
+        self.events_button.clicked.connect(self.refresh_browser_events)
+        for button in (self.inspect_button, self.screenshot_button, self.security_button, self.events_button):
+            tools_row.addWidget(button)
+        root.addLayout(tools_row)
+
+        action_label = QLabel("PAGE ACTIONS · SELECTOR-BASED")
+        action_label.setObjectName("cardTitle")
+        root.addWidget(action_label)
+        action_row = QHBoxLayout()
+        self.selector_input = QLineEdit()
+        self.selector_input.setPlaceholderText("CSS selector, e.g. #search or button.submit")
+        self.fill_value_input = QLineEdit()
+        self.fill_value_input.setPlaceholderText("Text to fill (optional)")
+        self.click_selector_button = QPushButton("Click")
+        self.click_selector_button.clicked.connect(lambda: self.run_page_action("click"))
+        self.fill_selector_button = QPushButton("Fill")
+        self.fill_selector_button.clicked.connect(lambda: self.run_page_action("fill"))
+        action_row.addWidget(self.selector_input, 2)
+        action_row.addWidget(self.fill_value_input, 2)
+        action_row.addWidget(self.click_selector_button)
+        action_row.addWidget(self.fill_selector_button)
+        root.addLayout(action_row)
+
         self.active_page = QLabel("No browser tab is active. Click Launch Chromium or + New Tab.")
         self.active_page.setObjectName("muted")
         self.active_page.setWordWrap(True)
         root.addWidget(self.active_page)
+        self.results = QPlainTextEdit()
+        self.results.setReadOnly(True)
+        self.results.setPlaceholderText("Page inspection, screenshot path, security review, and browser activity will appear here.")
+        self.results.setMaximumHeight(150)
+        root.addWidget(self.results)
 
         self.status = QLabel("Browser Lab is stopped.")
         self.status.setObjectName("muted")
@@ -206,6 +261,98 @@ class BrowserLabPage(QWidget):
             self.status.setText("Browser session ready · No tabs open")
         self.close_tab_button.setEnabled(bool(active))
         self.navigate_button.setEnabled(bool(active))
+        for button in (self.back_button, self.forward_button, self.reload_button,
+                       self.stop_loading_button, self.inspect_button, self.screenshot_button,
+                       self.security_button, self.events_button, self.click_selector_button,
+                       self.fill_selector_button):
+            button.setEnabled(bool(active))
+
+    def control_browser(self, action: str) -> None:
+        tab_id = self._selected_tab_id()
+        if not tab_id:
+            self.status.setText("Launch Chromium or select an open tab first.")
+            return
+        try:
+            result = self._post("/api/browser/control", {"action": action, "tab_id": tab_id}, timeout=25.0)
+            self.results.setPlainText(f"{action.capitalize()} completed.\n\nTitle: {result.get('title', '')}\nURL: {result.get('url', '')}\nHTTP status: {result.get('http_status', 'n/a')}")
+            self.status.setText(f"Browser control: {action}.")
+            self.refresh_tabs()
+        except Exception as exc:
+            self._show_error(f"Browser {action}", exc)
+
+    def inspect_active_page(self) -> None:
+        try:
+            result = _request_json(APP_URL + "/api/browser/inspect", timeout=15.0)
+            if result is None:
+                raise RuntimeError("Could not read page inspection. Check that VibeSec is running and the active page is in Scope Manager.")
+            self.results.setPlainText(json.dumps(result, indent=2, ensure_ascii=False))
+            self.status.setText("Page inspection completed.")
+        except Exception as exc:
+            self._show_error("Inspect page", exc)
+
+    def capture_screenshot(self) -> None:
+        try:
+            result = self._post("/api/browser/screenshot", timeout=30.0)
+            screenshot_path = str(result.get("path") or "")
+            self.results.setPlainText(f"Screenshot saved to local evidence:\n{screenshot_path}\n\nPage: {result.get('url', '')}")
+            self.status.setText("Screenshot saved to the VibeSec evidence folder.")
+            if screenshot_path and QMessageBox.question(
+                self, "Open Screenshot", "Screenshot captured. Open the image now?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.Yes,
+            ) == QMessageBox.StandardButton.Yes:
+                QDesktopServices.openUrl(QUrl.fromLocalFile(screenshot_path))
+        except Exception as exc:
+            self._show_error("Capture screenshot", exc)
+
+    def review_security(self) -> None:
+        try:
+            result = _request_json(APP_URL + "/api/browser/security", timeout=15.0)
+            if result is None:
+                raise RuntimeError("Could not read security review. Confirm that an authorized page is active.")
+            self.results.setPlainText(json.dumps(result, indent=2, ensure_ascii=False))
+            self.status.setText("Passive security-header review complete. Verify findings manually.")
+        except Exception as exc:
+            self._show_error("Security review", exc)
+
+    def refresh_browser_events(self) -> None:
+        try:
+            result = _request_json(APP_URL + "/api/browser/events?limit=30", timeout=8.0)
+            if result is None:
+                raise RuntimeError("Could not load Browser Lab activity.")
+            self.results.setPlainText(json.dumps(result.get("events", []), indent=2, ensure_ascii=False))
+            self.status.setText("Browser activity refreshed.")
+        except Exception as exc:
+            self._show_error("Activity events", exc)
+
+    def run_page_action(self, action: str) -> None:
+        selector = self.selector_input.text().strip()
+        value = self.fill_value_input.text()
+        if not selector:
+            self.status.setText("Enter a CSS selector first.")
+            return
+        if action == "fill" and not value:
+            self.status.setText("Enter the text to fill first.")
+            return
+        description = f"Action: {action}\nSelector: {selector}"
+        if action == "fill":
+            description += f"\nValue: {value}"
+        if not QMessageBox.question(
+            self, "Confirm Page Action",
+            "Perform this exact action on the active in-scope page?\n\n" + description,
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        ) == QMessageBox.StandardButton.Yes:
+            return
+        try:
+            result = self._post("/api/browser/action", {
+                "action": action, "selector": selector, "value": value if action == "fill" else "", "approved": True,
+            }, timeout=15.0)
+            self.results.setPlainText(json.dumps(result, indent=2, ensure_ascii=False))
+            self.status.setText(f"Page action '{action}' completed.")
+            self.refresh_tabs()
+        except Exception as exc:
+            self._show_error(f"Page {action}", exc)
 
     def launch_browser(self) -> None:
         try:
