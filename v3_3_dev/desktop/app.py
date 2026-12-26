@@ -813,16 +813,32 @@ class MainWindow(QMainWindow):
         health = self._get_json(HEALTH_URL)
         if health and health.get("status") == "ok":
             self.backend_card.update_value("Running", f"v{health.get('version', '3.3')} · 127.0.0.1:8890")
-            self.browser_card.update_value("Available", "Separate VibeSec browser is ready to launch; your regular Chrome is independent.")
+            built_in = health.get("browser") or {}
+            if built_in.get("launched"):
+                tab_count = len(built_in.get("tabs") or [])
+                self.browser_card.update_value("Running", f"VibeSec Built-in Browser · {tab_count} tab(s) · separate Chromium session")
+            else:
+                self.browser_card.update_value("Available", "VibeSec's separate browser is stopped and ready to launch. Your real Chrome is independent.")
+            chrome = self._get_json(APP_URL + "/api/extension/context")
+            attached = chrome.get("page") if isinstance(chrome, dict) else None
+            if isinstance(attached, dict):
+                title = str(attached.get("title") or "Chrome tab")[:80]
+                origin = str(attached.get("origin") or "")[:120]
+                self.chrome_card.update_value("Attached", f"Real Google Chrome · {title} · {origin}")
+            else:
+                self.chrome_card.update_value("Not attached", "Your actual Chrome is separate. Attach a chosen tab with VibeSec Companion.")
         elif self.supervisor.is_managed_running():
             self.backend_card.update_value("Starting", "Process is running; waiting for the health endpoint.")
-            self.browser_card.update_value("Waiting", "Waiting for backend health.")
+            self.browser_card.update_value("Waiting", "Waiting for the VibeSec built-in browser service.")
+            self.chrome_card.update_value("Waiting", "Real Chrome attachment status is not checked until the backend is ready.")
         elif self.supervisor.last_error:
             self.backend_card.update_value("Failed", self.supervisor.last_error)
-            self.browser_card.update_value("Offline", "Resolve the backend startup error before launching Browser Lab.")
+            self.browser_card.update_value("Offline", "Resolve the backend startup error before launching the built-in browser.")
+            self.chrome_card.update_value("Unavailable", "Start the local service to check the real Chrome extension connection.")
         else:
             self.backend_card.update_value("Stopped", "Local service · 127.0.0.1:8890")
             self.browser_card.update_value("Offline", "Start VibeSec to make the separate built-in browser available.")
+            self.chrome_card.update_value("Not checked", "Your actual Chrome is independent; the extension attaches through the local VibeSec service.")
 
         ai = self._get_json("http://127.0.0.1:8888/health")
         if ai:
