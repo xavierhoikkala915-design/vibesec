@@ -26,10 +26,10 @@ This is the first modular v3.3 development slice. It runs alongside the stable v
 From the VibeSec repository root:
 
     cd v3_3_dev
-    ./setup.sh
-    ./start.sh
+    bash setup.sh
+    bash start.sh
 
-The setup script creates a local virtual environment, installs Playwright, downloads Chromium, and runs unit tests. It does not use sudo or change system Python packages.
+The setup script creates a local virtual environment, installs Playwright, downloads Chromium, and runs unit tests. It does not use sudo or change system Python packages. Use `bash setup.sh` because downloaded source files may not have executable file permissions.
 
 Then open http://127.0.0.1:8890.
 
