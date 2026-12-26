@@ -355,6 +355,41 @@ function appendChatTabBubble(role,text,provider) {
   feed.appendChild(bubble);
   feed.scrollTop=feed.scrollHeight;
 }
+
+function exportChatTab() {
+  const rows = [];
+  document.querySelectorAll("#chatTabFeed .bubble").forEach(node => {
+    const meta = node.querySelector(".meta");
+    const body = node.querySelector("div:not(.meta)");
+    rows.push("## " + (meta ? meta.textContent : "Message") + "\n\n" + (body ? body.textContent : node.textContent));
+  });
+  const content = "# VibeSec Chat Export\n\n" + rows.join("\n\n---\n\n");
+  const blob = new Blob([content], {type:"text/markdown;charset=utf-8"});
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "vibesec-chat-" + new Date().toISOString().replace(/[:.]/g,"-") + ".md";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+const OPERATOR_TIPS = [
+  "Confirm the exact target origin and written authorization before any active test.",
+  "Capture a baseline response before changing a request; it makes comparisons easier to trust.",
+  "Treat scanner output as a lead, not a confirmed vulnerability. Reproduce and verify it.",
+  "Keep secrets out of screenshots, reports, code snippets, and AI prompts.",
+  "Use the smallest request rate and shortest test window that can answer your question.",
+  "Record the affected asset, observed behavior, impact, and remediation separately.",
+  "Review security headers and cookie flags as clues; verify them against the application's threat model."
+];
+let operatorTipIndex = 0;
+function nextOperatorTip() {
+  operatorTipIndex = (operatorTipIndex + 1) % OPERATOR_TIPS.length;
+  const target = document.getElementById("dailyOperatorTip");
+  if (target) target.textContent = OPERATOR_TIPS[operatorTipIndex];
+}
+
 function setChatPrompt(value) {
   const box=document.getElementById("chatTabPrompt");
   box.value=value;
@@ -414,6 +449,7 @@ function applyWebPreferences() {
   root.style.setProperty("--blue",palette[1]);
   root.style.setProperty("--purple",palette[2]);
   document.body.classList.toggle("compact-ui",!!webPreferences.compact);
+  document.body.classList.toggle("no-motion",!webPreferences.motion);
   document.getElementById("webTheme").value=webPreferences.theme;
   document.getElementById("webCompact").checked=!!webPreferences.compact;
   document.getElementById("webMotion").checked=!!webPreferences.motion;
@@ -1117,6 +1153,12 @@ async function refreshAll() {
 document.getElementById("hudPrompt").addEventListener("keydown", function(event) {
   if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); sendHudMessage(); }
 });
+try {
+  const saved = JSON.parse(localStorage.getItem("vibesec4.preferences") || "{}");
+  webPreferences = {...webPreferences, ...saved};
+} catch (_) {}
+applyWebPreferences();
+switchWorkspaceTab(document.body.classList.contains("hud-only") ? "workbench" : webPreferences.defaultView);
 refreshScope().catch(function(error) { status("scopeStatus", error.message); });
 refreshProjectsFindings();
 refreshSnippets();
