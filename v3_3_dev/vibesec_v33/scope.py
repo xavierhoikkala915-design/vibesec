@@ -51,6 +51,8 @@ class ScopeManager:
     def _load(self) -> None:
         try:
             payload = json.loads(self.path.read_text(encoding="utf-8"))
+            if not isinstance(payload, dict):
+                raise ValueError("Scope configuration must be a JSON object.")
             for row in payload.get("origins", []):
                 origin = normalize_origin(row.get("origin", ""))
                 self._entries[origin] = {
