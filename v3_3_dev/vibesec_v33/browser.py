@@ -118,7 +118,7 @@ class BrowserWorker:
         try:
             from playwright.sync_api import sync_playwright
         except ImportError as exc:
-            raise BrowserError("Playwright is not installed. Run ./setup.sh in v3_3_dev.") from exc
+            raise BrowserError("Playwright is not installed. Run bash setup.sh in v3_3_dev.") from exc
         if not getattr(self, "_playwright", None):
             self._playwright = sync_playwright().start()
         if not getattr(self, "_browser", None):
@@ -197,7 +197,7 @@ class BrowserWorker:
             try:
                 open_page = not page.is_closed()
                 if open_page:
-                    current_url = page.url
+                    current_url = self.safe_url(page.url)
                     title = page.title()
             except Exception:
                 open_page = False
@@ -214,6 +214,7 @@ class BrowserWorker:
     def _do_navigate(self, url: str) -> dict:
         self.scope.require(url)
         self._ensure()
+        self._main_security_headers = {"url": url, "status": None, "headers": {}, "cookie_flags": []}
         response = self._page.goto(url, wait_until="domcontentloaded", timeout=30000)
         self._emit("navigation", "Opened an approved in-scope URL.", url=self._page.url)
         return {
