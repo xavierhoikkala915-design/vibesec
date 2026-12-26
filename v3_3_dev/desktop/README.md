@@ -18,6 +18,15 @@ bash desktop/start-desktop.sh
 
 The desktop shell starts the v3.3 backend only when you press **Start VibeSec**. It uses the current v3.3 virtual environment and starts the existing `vibesec_v33` module with a fixed argument list. The local API remains loopback-only on port 8890.
 
+## Two independent browser targets
+
+VibeSec Desktop deliberately has two separate browser environments:
+
+1. **VibeSec Built-in Browser:** a visible, app-managed Playwright/Chromium session with its own tabs and isolated browser context. Its navigation, reload, page actions, screenshots, and inspection operate only on this built-in session.
+2. **Real Google Chrome:** the separately installed VibeSec Browser Companion extension runs inside the user's actual Chrome. The user opens the extension, chooses the active Chrome tab, and explicitly attaches that real tab. JavaScript Lab sends approved commands through the extension bridge to that attached Chrome tab.
+
+The extension is not installed in, paired to, or used to control the built-in Chromium session. Built-in browser controls never operate on the real Chrome window. Stopping one browser must not close or modify the other. Their tabs, cookies, storage, and browser profiles remain separate.
+
 ## Current first milestone
 
 - Native PySide6 window with sidebar and dashboard.
@@ -46,8 +55,8 @@ The desktop shell starts the v3.3 backend only when you press **Start VibeSec**.
 The main native workspaces now connect to the existing v3.3 local APIs:
 
 - **AI Studio:** prompt chat through the v3.2 AI bridge, including Council mode.
-- **Chrome Companion:** verify the local Manifest V3 extension package, open its folder and Chrome's extension manager, copy the local pairing token and unpacked-folder path, view the attached real Chrome tab, and disconnect the attachment. Chrome still requires the user to load/reload/uninstall the extension from its own manager.
-- **JavaScript Lab:** review and explicitly approve scripts for isolated Chromium or the attached Chrome tab; save/load/delete local snippets.
+- **Real Chrome + Extension:** manage the Manifest V3 extension installed in the user's actual Google Chrome; verify the local Manifest V3 extension package, open its folder and Chrome's extension manager, copy the local pairing token and unpacked-folder path, view the attached real Chrome tab, and disconnect the attachment. Chrome still requires the user to load/reload/uninstall the extension from its own manager.
+- **JavaScript Lab:** explicitly choose between the VibeSec Built-in Browser or the attached tab in actual Google Chrome, then review and approve scripts for that chosen target; save/load/delete local snippets.
 - **Automation Center:** edit bounded JSON workflows, approve and run them, pause/resume/stop, and inspect local run history.
 - **Security Analyzer:** inspect the active browser page, run passive response-header review, and view storage metadata without collecting stored values.
 - **Projects:** add an exact origin to Scope Manager only after an explicit authorization acknowledgement, then create and list projects.
