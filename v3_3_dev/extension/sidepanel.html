@@ -14,11 +14,11 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#030914;border:1px so
 </head>
 <body>
 <h2>⚡ VibeSec Companion</h2>
-<p>Attach the current tab to VibeSec. JavaScript Lab can then send a script here after you review and approve it in VibeSec.</p>
+<p>This extension runs in your normal Google Chrome. Attach the Chrome tab you choose; it is separate from VibeSec's built-in browser. JavaScript Lab can send a script here only after you review and approve it in VibeSec Desktop.</p>
 <label class="small" for="token">Local pairing token</label>
-<input id="token" type="password" placeholder="Paste token from VibeSec Browser Lab">
+<input id="token" type="password" placeholder="Paste token from Desktop → Real Chrome + Extension">
 <button id="save">Save pairing token</button>
-<button id="inspect">Attach / inspect this tab</button>
+<button id="inspect">Attach / inspect this real Chrome tab</button>
 <div id="status" class="status small">Not paired.</div>
 <pre id="result">No page attached.</pre>
 <p class="small">JavaScript runs in the attached tab's page context only after confirmation in VibeSec. It can read or change that page. Keep this panel open while running scripts. Do not run code on sites you are not authorized to test.</p>
