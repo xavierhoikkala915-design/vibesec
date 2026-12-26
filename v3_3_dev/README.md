@@ -33,7 +33,7 @@ The setup script creates a local virtual environment, installs Playwright, downl
 
 Then open http://127.0.0.1:8890.
 
-Keep the terminal open. Press Ctrl+C to stop the preview. The first browser launch is visible by default. To use headless mode, edit start.sh and export VIBESEC_V33_HEADLESS=1 before launching.
+Keep the terminal open. Press Ctrl+C to stop the preview. The first browser launch is visible by default. To use headless mode, launch with `VIBESEC_V33_HEADLESS=1 bash start.sh`.
 
 If Chromium reports missing Linux libraries, install the dependencies for your Linux distribution, then run ./.venv/bin/python -m playwright install chromium again. Do not run the setup script as root.
 
