@@ -1,0 +1,529 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>VibeSec AI Studio v3.3 Preview</title>
+<style>
+:root{--bg:#070b14;--panel:#101827;--panel2:#0c1422;--line:#21334b;--text:#e7eefb;--muted:#8da1bb;--cyan:#38bdf8;--blue:#2563eb;--purple:#a78bfa;--green:#34d399;--amber:#fbbf24;--red:#fb7185}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 70% -10%,#142746 0,transparent 34%),var(--bg);color:var(--text);font:14px/1.45 Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
+button,input,select,textarea{font:inherit}button{border:1px solid #29415e;background:#17263b;color:var(--text);border-radius:9px;padding:9px 12px;cursor:pointer;transition:.15s}button:hover{border-color:var(--cyan);transform:translateY(-1px)}button:disabled{opacity:.45;cursor:not-allowed;transform:none}.primary{background:linear-gradient(120deg,#0369a1,#4f46e5);border-color:#3987be}.green{border-color:#167b62;background:#0e3a34}.danger{border-color:#9f3651;background:#401827}.ghost{background:transparent}.small{font-size:12px;padding:6px 9px}
+input,select,textarea{width:100%;background:#080f1b;color:var(--text);border:1px solid #2b3e58;border-radius:8px;padding:9px;outline:none}input:focus,select:focus,textarea:focus{border-color:var(--cyan);box-shadow:0 0 0 2px #38bdf822}textarea{resize:vertical;min-height:100px;font:12px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace}
+header{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 18px;border-bottom:1px solid var(--line);background:#080f1beF;backdrop-filter:blur(18px)}
+.brand{display:flex;align-items:center;gap:10px;font-weight:850;font-size:16px}.brand small{font-size:10px;color:var(--cyan);border:1px solid #22506b;border-radius:30px;padding:3px 8px}.headerRight{display:flex;align-items:center;gap:8px}.statusPill,.tag{font-size:11px;padding:5px 9px;border:1px solid var(--line);border-radius:30px;color:var(--muted)}.statusPill.ok{color:var(--green);border-color:#176b56}
+.layout{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(340px,.85fr);gap:14px;padding:14px;max-width:1800px;margin:auto}.left,.right{display:flex;flex-direction:column;gap:14px;min-width:0}
+.card{background:linear-gradient(180deg,#111d2d,#0c1421);border:1px solid var(--line);border-radius:14px;overflow:hidden;box-shadow:0 16px 42px #0003}.cardHead{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line);font-weight:750}.cardBody{padding:14px}.muted{color:var(--muted)}.tiny{font-size:11px}.row{display:flex;gap:8px;align-items:center}.wrap{flex-wrap:wrap}.grow{flex:1;min-width:0}.grid2{display:grid;grid-template-columns:1fr 1fr;gap:9px}.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}.field{display:flex;flex-direction:column;gap:5px;min-width:0}.field label{font-size:11px;color:var(--muted);font-weight:700}.sectionTitle{font-size:12px;text-transform:uppercase;letter-spacing:.12em;color:#9eb1ca;margin:14px 0 8px}.callout{padding:10px 11px;background:#0c2531;border:1px solid #1c5068;border-radius:9px;color:#bcecff;font-size:12px}.warn{background:#2c210c;border-color:#7c5a19;color:#fde68a}.err{background:#321723;border-color:#85314c;color:#fecdd3}.scopeList,.eventList{display:flex;flex-direction:column;gap:7px}.scopeItem,.event{padding:9px 10px;background:#0a1220;border:1px solid #1e2e44;border-radius:9px;display:flex;align-items:flex-start;justify-content:space-between;gap:10px}.scopeOrigin{font:12px ui-monospace,monospace;overflow-wrap:anywhere}.event{display:block}.eventTop{display:flex;justify-content:space-between;gap:8px}.eventType{color:var(--cyan);text-transform:uppercase;letter-spacing:.08em;font-weight:800;font-size:9px}.event.warning .eventType,.event.blocked .eventType{color:var(--amber)}.eventMessage{font-size:12px;overflow-wrap:anywhere;margin-top:3px}.eventTime{font-size:10px;color:var(--muted);white-space:nowrap}
+.browserToolbar{display:grid;grid-template-columns:1fr auto auto;gap:8px}.resultBox{background:#050b13;border:1px solid #1d3048;border-radius:9px;padding:10px;max-height:240px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:11px/1.55 ui-monospace,monospace;color:#c5e6f8}
+.modeGrid{display:grid;grid-template-columns:repeat(2,1fr);gap:7px;padding:12px}.modeBtn{text-align:left;background:#0b1422;border-color:#223650;min-height:52px}.modeBtn.active{background:linear-gradient(120deg,#103c52,#28224b);border-color:#47bdf2;box-shadow:0 0 0 1px #38bdf833 inset}.modeBtn b{display:block;font-size:11px}.modeBtn span{display:block;font-size:10px;color:var(--muted);margin-top:2px}.hudTop{padding:14px 14px 8px;display:flex;justify-content:space-between;align-items:center}.hudPulse{width:8px;height:8px;background:var(--green);border-radius:50%;box-shadow:0 0 12px var(--green);display:inline-block;margin-right:7px}.adaptive{margin:0 12px 10px;padding:9px 10px;border-radius:9px;background:#131e31;border:1px solid #283a55;color:#b9c9de;font-size:11px}.chatFeed{height:320px;overflow:auto;padding:10px 12px;display:flex;flex-direction:column;gap:8px}.bubble{max-width:95%;padding:9px 10px;border-radius:10px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}.bubble.user{align-self:flex-end;background:#15395a;border:1px solid #23608b}.bubble.ai{align-self:flex-start;background:#111f32;border:1px solid #263e5c}.bubble .meta{font-size:9px;color:#91a9c8;margin-bottom:4px;text-transform:uppercase;letter-spacing:.08em}.chatControls{padding:10px 12px;border-top:1px solid var(--line)}.chatControls textarea{min-height:76px}.hudActions{display:flex;flex-wrap:wrap;gap:7px;margin-top:8px}
+.hidden{display:none!important}.footer{padding:10px 18px;color:#647b98;text-align:center;font-size:10px}.hud-only .layout{display:block;max-width:560px;padding:8px}.hud-only .left,.hud-only header,.hud-only .footer{display:none}.hud-only .right{max-width:560px;margin:auto}.hud-only .chatFeed{height:45vh}
+@media(max-width:1050px){.layout{grid-template-columns:1fr}.right{order:-1}.chatFeed{height:260px}}
+@media(max-width:650px){header{align-items:flex-start;flex-direction:column}.grid2,.grid3{grid-template-columns:1fr}.browserToolbar{grid-template-columns:1fr}.layout{padding:8px}.modeGrid{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">⚡ VibeSec AI Studio <small>v3.3 DEV PREVIEW</small></div>
+  <div class="headerRight"><span id="healthPill" class="statusPill">Connecting…</span><button class="small" onclick="openHud()">Pop-out Mini HUD</button></div>
+</header>
+
+<div class="layout" id="mainLayout">
+  <main class="left">
+    <section class="card">
+      <div class="cardHead"><span>🛡️ Scope Manager</span><span class="tag">Exact origin allowlist</span></div>
+      <div class="cardBody">
+        <div class="callout warn">Only add targets you own or are explicitly authorized to test. Each scheme, host, and non-default port is a separate scope entry. Unlisted origins are blocked by the browser request guard.</div>
+        <div class="grid2" style="margin-top:10px">
+          <div class="field"><label for="scopeOrigin">Target origin</label><input id="scopeOrigin" placeholder="https://lab.example.test"></div>
+          <div class="field"><label for="scopeLabel">Project / engagement label</label><input id="scopeLabel" placeholder="My authorized lab"></div>
+        </div>
+        <label class="row tiny" style="margin:10px 0"><input id="scopeConfirm" type="checkbox" style="width:auto"> I own this target or have explicit written authorization to test this exact origin.</label>
+        <div class="row wrap"><button class="primary" onclick="addScope()">＋ Add scope</button><button class="ghost small" onclick="refreshScope()">Refresh scope</button><span class="muted tiny" id="scopeStatus">No scope selected.</span></div>
+        <div id="scopeList" class="scopeList" style="margin-top:10px"></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="cardHead"><span>🌐 Browser Lab</span><span id="browserStatus" class="tag">Not launched</span></div>
+      <div class="cardBody">
+        <div class="browserToolbar">
+          <input id="targetUrl" placeholder="https://your-approved-target.example">
+          <button class="green" onclick="launchBrowser()">Launch Chromium</button>
+          <button class="danger" onclick="stopBrowser()">Stop browser</button>
+        </div>
+        <div class="row wrap" style="margin-top:8px">
+          <button class="primary" onclick="navigateBrowser()">Navigate</button>
+          <button onclick="inspectBrowser()">Inspect DOM</button>
+          <button onclick="captureScreenshot()">Screenshot</button>
+          <button onclick="refreshEvents()">Refresh activity</button>
+          <span class="muted tiny" id="pageInfo">No active page.</span>
+        </div>
+        <div class="sectionTitle">Approved page actions</div>
+        <div class="grid3">
+          <div class="field"><label>CSS selector</label><input id="actionSelector" placeholder="#search, input[name=q]"></div>
+          <div class="field"><label>Fill value (if needed)</label><input id="actionValue" placeholder="Text to enter"></div>
+          <div class="field"><label>Action</label><select id="actionType"><option value="click">Click</option><option value="fill">Fill</option></select></div>
+        </div>
+        <button style="margin-top:9px" onclick="runBrowserAction()">Review & run action</button>
+        <div class="sectionTitle">Page structure summary</div>
+        <pre class="resultBox" id="inspectOutput">No inspection captured yet.</pre>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="cardHead"><span>⌨️ JavaScript Lab</span><span class="tag">Explicit approval required</span></div>
+      <div class="cardBody">
+        <div class="callout">Scripts run inside the currently scoped Playwright page. Review the complete script before execution. The tool does not run code automatically or from AI output.</div>
+        <textarea id="jsSource" spellcheck="false" style="margin-top:9px;min-height:150px">() => ({
+  title: document.title,
+  url: location.href,
+  headings: Array.from(document.querySelectorAll('h1,h2,h3')).map(el => (el.innerText || '').trim()).slice(0, 20),
+  formCount: document.forms.length,
+  inputCount: document.querySelectorAll('input, textarea, select').length
+})</textarea>
+        <div class="row wrap" style="margin-top:8px"><button class="primary" onclick="runJavaScript()">Review & run JavaScript</button><button onclick="copySnippet()">Copy snippet</button><span class="muted tiny">Max 24,000 characters</span></div>
+        <pre class="resultBox" id="jsOutput" style="margin-top:9px">JavaScript result will appear here.</pre>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="cardHead"><span>🔁 Automation Workflow</span><span class="tag">Up to 25 steps</span></div>
+      <div class="cardBody">
+        <div class="callout warn">Workflows can click and fill forms. Review each step and confirm before the run. This preview intentionally excludes arbitrary JavaScript from workflow definitions.</div>
+        <textarea id="workflowSource" spellcheck="false" style="margin-top:9px;min-height:175px">[
+  {"type":"navigate","url":"https://your-approved-origin.example"},
+  {"type":"inspect"},
+  {"type":"screenshot"}
+]</textarea>
+        <div class="row wrap" style="margin-top:8px"><button class="primary" onclick="runWorkflow()">Review & run workflow</button><button class="danger" onclick="stopWorkflow()">Emergency stop workflow</button><button onclick="loadWorkflowExample()">Load example</button></div>
+        <pre class="resultBox" id="workflowOutput" style="margin-top:9px">Workflow results will appear here.</pre>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="cardHead"><span>📡 Browser activity & evidence</span><span class="tag">Recent events</span></div>
+      <div class="cardBody">
+        <div class="row wrap" style="margin-bottom:8px"><span class="muted tiny grow">Requests, console messages, blocked origins, screenshots, and workflow narration.</span><button class="small" onclick="refreshEvents()">Refresh</button></div>
+        <div id="eventList" class="eventList"><div class="muted tiny">No activity yet.</div></div>
+      </div>
+    </section>
+  </main>
+
+  <aside class="right">
+    <section class="card">
+      <div class="hudTop">
+        <div><span class="hudPulse"></span><b>VibeSec Mini HUD 3.0</b><div class="muted tiny" style="margin-left:16px">Adaptive · Optional voice · Approval-first</div></div>
+        <button class="small" onclick="openHud()">↗</button>
+      </div>
+      <div class="adaptive" id="adaptiveNotice">Ready. I can notice activity, explain it, and suggest next steps. I never act without your approval.</div>
+      <div class="modeGrid" id="modeGrid">
+        <button class="modeBtn active" data-mode="screen" onclick="selectMode('screen')"><b>🖥 Screen Analyst</b><span>Explain shared screen</span></button>
+        <button class="modeBtn" data-mode="browser" onclick="selectMode('browser')"><b>🌐 Browser Co-Pilot</b><span>Understand the page</span></button>
+        <button class="modeBtn" data-mode="narrator" onclick="selectMode('narrator')"><b>🎬 Automation Narrator</b><span>Explain live activity</span></button>
+        <button class="modeBtn" data-mode="pentest" onclick="selectMode('pentest')"><b>🛡 Pentest Assistant</b><span>Authorized testing help</span></button>
+        <button class="modeBtn" data-mode="javascript" onclick="selectMode('javascript')"><b>⌨ JavaScript Lab</b><span>Review page scripts</span></button>
+        <button class="modeBtn" data-mode="council" onclick="selectMode('council')"><b>🧠 AI Council</b><span>Compare model views</span></button>
+        <button class="modeBtn" data-mode="code" onclick="selectMode('code')"><b>💻 Code Helper</b><span>Explain errors and code</span></button>
+        <button class="modeBtn" data-mode="findings" onclick="selectMode('findings')"><b>📋 Findings & Reports</b><span>Evidence and remediation</span></button>
+      </div>
+      <div class="chatFeed" id="chatFeed">
+        <div class="bubble ai"><div class="meta">VibeSec Mini HUD</div>Hey! Choose a mode and ask me about your authorized project. Start v3.2 on port 8888 to use your existing AI provider keys.</div>
+      </div>
+      <div class="chatControls">
+        <div class="row wrap" style="margin-bottom:7px">
+          <button class="small" onclick="toggleScreenShare()" id="screenButton">Share screen</button>
+          <button class="small" onclick="voiceInput()" id="voiceButton">🎙 Voice input</button>
+          <button class="small" onclick="toggleSpeech()" id="speechButton">🔊 Speak: Off</button>
+          <button class="small" onclick="enableNotifications()">🔔 Alerts</button>
+          <button class="small" onclick="copyPairingToken()">🔑 Extension token</button>
+        </div>
+        <div class="row"><span class="muted tiny grow" id="hudModeLabel">Mode: Screen Analyst</span><span class="muted tiny" id="aiStatus">AI bridge idle</span></div>
+        <textarea id="hudPrompt" placeholder="Ask VibeSec to explain what is happening, review a finding, or plan a safe test…" style="margin-top:7px"></textarea>
+        <div class="row" style="margin-top:7px"><select id="providerChoice" style="max-width:150px"><option value="auto">Auto provider</option><option value="google">Gemini</option><option value="groq">Groq</option><option value="openrouter">OpenRouter</option><option value="council">AI Council</option></select><button class="primary grow" onclick="sendHudMessage()">Send to VibeSec ➤</button></div>
+      </div>
+    </section>
+    <section class="card">
+      <div class="cardHead"><span>🧭 Live activity timeline</span><span class="tag" id="eventCount">0 events</span></div>
+      <div class="cardBody"><div id="timeline" class="eventList"><div class="muted tiny">Events will appear here as you work.</div></div></div>
+    </section>
+    <section class="card">
+      <div class="cardHead"><span>🔌 Chrome extension pairing</span><span class="tag">User-invoked access</span></div>
+      <div class="cardBody">
+        <div class="muted tiny">Load the unpacked extension from v3_3_dev/extension. Copy the local pairing token below into the extension side panel. It can inspect only the active tab after you invoke the extension, and the tab origin must already be in Scope Manager.</div>
+        <div class="row" style="margin-top:9px"><input id="pairToken" type="password" placeholder="Local pairing token" readonly><button class="small" onclick="copyPairingToken()">Copy</button></div>
+        <div class="muted tiny" id="extensionStatus" style="margin-top:7px">Extension is optional and not connected.</div>
+      </div>
+    </section>
+  </aside>
+</div>
+
+<div class="footer">VibeSec v3.3 development preview · Localhost only · Scope required · Adaptive HUD never performs actions by itself</div>
+<script>
+const VIBESEC_TOKEN = "__VIBESEC_TOKEN__";
+let selectedMode = "screen";
+let hudHistory = [];
+let screenStream = null;
+let screenVideo = null;
+let speechEnabled = false;
+let notificationsEnabled = false;
+let lastEventId = "";
+let eventsCache = [];
+let polling = false;
+
+async function api(path, body) {
+  const options = {method: body === undefined ? "GET" : "POST", headers: {}};
+  if (body !== undefined) {
+    options.headers["Content-Type"] = "application/json";
+    options.headers["X-VibeSec-Token"] = VIBESEC_TOKEN;
+    options.body = JSON.stringify(body);
+  }
+  const response = await fetch(path, options);
+  let value = {};
+  try { value = await response.json(); } catch (_) {}
+  if (!response.ok) throw new Error(value.error || ("HTTP " + response.status));
+  return value;
+}
+function textNode(tag, text, cls) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  node.textContent = text == null ? "" : String(text);
+  return node;
+}
+function showResult(id, value) {
+  document.getElementById(id).textContent = typeof value === "string" ? value : JSON.stringify(value, null, 2);
+}
+function status(id, text) { document.getElementById(id).textContent = text; }
+async function refreshHealth() {
+  try {
+    const result = await api("/api/health");
+    const pill = document.getElementById("healthPill");
+    pill.textContent = "v3.3 preview online";
+    pill.className = "statusPill ok";
+    status("browserStatus", result.browser.launched ? "Chromium active" : "Browser stopped");
+    status("pageInfo", result.browser.title ? result.browser.title + " · " + result.browser.url : "No active page.");
+  } catch (error) {
+    status("healthPill", "Offline: " + error.message);
+  }
+}
+async function refreshScope() {
+  const result = await api("/api/scope");
+  const root = document.getElementById("scopeList");
+  root.replaceChildren();
+  if (!result.origins.length) root.appendChild(textNode("div", "No approved origins yet.", "muted tiny"));
+  result.origins.forEach(function(row) {
+    const item = document.createElement("div");
+    item.className = "scopeItem";
+    const left = document.createElement("div");
+    left.className = "grow";
+    left.appendChild(textNode("div", row.origin, "scopeOrigin"));
+    left.appendChild(textNode("div", row.label || "Authorized origin", "muted tiny"));
+    const remove = textNode("button", "Remove", "small danger");
+    remove.addEventListener("click", function() { removeScope(row.origin); });
+    item.append(left, remove);
+    root.appendChild(item);
+  });
+  status("scopeStatus", result.origins.length + " origin(s) in scope.");
+}
+async function addScope() {
+  const origin = document.getElementById("scopeOrigin").value.trim();
+  const label = document.getElementById("scopeLabel").value.trim();
+  const authorized = document.getElementById("scopeConfirm").checked;
+  if (!authorized) return alert("Confirm that you own the target or have written authorization.");
+  if (!confirm("Add this exact origin to the active testing scope?\n\n" + origin)) return;
+  try {
+    const result = await api("/api/scope/add", {origin: origin, label: label, authorized: true});
+    status("scopeStatus", "Added " + result.scope.origin);
+    document.getElementById("scopeConfirm").checked = false;
+    await refreshScope();
+    await refreshEvents();
+  } catch (error) { alert(error.message); }
+}
+async function removeScope(origin) {
+  if (!confirm("Remove " + origin + " from scope?")) return;
+  try { await api("/api/scope/remove", {origin: origin}); await refreshScope(); }
+  catch (error) { alert(error.message); }
+}
+async function launchBrowser() {
+  try {
+    const result = await api("/api/browser/launch", {});
+    status("browserStatus", result.launched ? "Chromium active" : "Not launched");
+    await refreshEvents();
+  } catch (error) { alert(error.message); }
+}
+async function navigateBrowser() {
+  const url = document.getElementById("targetUrl").value.trim();
+  if (!url) return alert("Enter an exact in-scope URL.");
+  if (!confirm("Navigate the isolated browser to this approved target?\n\n" + url)) return;
+  try {
+    const result = await api("/api/browser/navigate", {url: url});
+    status("pageInfo", result.title + " · " + result.url);
+    status("browserStatus", "Chromium active");
+    await inspectBrowser();
+    await refreshEvents();
+  } catch (error) { alert(error.message); }
+}
+async function inspectBrowser() {
+  try {
+    const result = await api("/api/browser/inspect");
+    showResult("inspectOutput", result);
+    status("pageInfo", result.title + " · " + result.url);
+    return result;
+  } catch (error) { showResult("inspectOutput", error.message); throw error; }
+}
+async function captureScreenshot() {
+  try {
+    const result = await api("/api/browser/screenshot", {});
+    showResult("inspectOutput", {screenshot: result.path, page: result.url});
+    await refreshEvents();
+  } catch (error) { alert(error.message); }
+}
+async function stopBrowser() {
+  if (!confirm("Stop the isolated Chromium session and close its temporary browser context?")) return;
+  try {
+    await api("/api/browser/stop", {});
+    status("browserStatus", "Browser stopped");
+    status("pageInfo", "No active page.");
+    await refreshEvents();
+  } catch (error) { alert(error.message); }
+}
+async function runBrowserAction() {
+  const action = document.getElementById("actionType").value;
+  const selector = document.getElementById("actionSelector").value.trim();
+  const value = document.getElementById("actionValue").value;
+  if (!selector) return alert("Enter a CSS selector.");
+  const summary = action.toUpperCase() + " selector: " + selector + (action === "fill" ? "\nValue: " + value : "");
+  if (!confirm("Review and approve this browser action?\n\n" + summary)) return;
+  try {
+    const result = await api("/api/browser/action", {action: action, selector: selector, value: value, approved: true});
+    showResult("inspectOutput", result);
+    await refreshEvents();
+  } catch (error) { alert(error.message); }
+}
+async function runJavaScript() {
+  const source = document.getElementById("jsSource").value;
+  if (!source.trim()) return alert("Enter a JavaScript function or expression.");
+  if (!confirm("Run this exact JavaScript in the currently scoped browser page?\n\nReview the full script before continuing. This may change page state.")) return;
+  try {
+    const result = await api("/api/browser/js", {source: source, approved: true});
+    showResult("jsOutput", result.result);
+    await refreshEvents();
+  } catch (error) { showResult("jsOutput", error.message); }
+}
+async function copySnippet() {
+  try { await navigator.clipboard.writeText(document.getElementById("jsSource").value); status("jsOutput", "Snippet copied."); }
+  catch (_) { alert("Clipboard access was unavailable."); }
+}
+function loadWorkflowExample() {
+  const url = document.getElementById("targetUrl").value.trim() || "https://your-approved-origin.example";
+  document.getElementById("workflowSource").value = JSON.stringify([
+    {type: "navigate", url: url},
+    {type: "inspect"},
+    {type: "screenshot"}
+  ], null, 2);
+}
+async function runWorkflow() {
+  let steps;
+  try { steps = JSON.parse(document.getElementById("workflowSource").value); }
+  catch (error) { return alert("Workflow JSON is invalid: " + error.message); }
+  if (!Array.isArray(steps)) return alert("Workflow must be a JSON array.");
+  if (!confirm("Run the reviewed workflow with " + steps.length + " step(s)? Click/fill steps can change page state. Review the JSON first.")) return;
+  showResult("workflowOutput", "Workflow starting...");
+  try {
+    const result = await api("/api/workflow/run", {steps: steps, approved: true});
+    showResult("workflowOutput", result);
+    await refreshEvents();
+  } catch (error) { showResult("workflowOutput", error.message); }
+}
+async function stopWorkflow() {
+  try { const result = await api("/api/workflow/stop", {}); showResult("workflowOutput", result); }
+  catch (error) { alert(error.message); }
+}
+function selectMode(mode) {
+  selectedMode = mode;
+  document.querySelectorAll(".modeBtn").forEach(function(button) {
+    button.classList.toggle("active", button.dataset.mode === mode);
+  });
+  const names = {screen:"Screen Analyst",browser:"Browser Co-Pilot",narrator:"Automation Narrator",pentest:"Pentest Assistant",javascript:"JavaScript Lab",council:"AI Council",code:"Terminal & Code Helper",findings:"Findings & Reports"};
+  status("hudModeLabel", "Mode: " + names[mode]);
+  const hints = {
+    screen:"Share your screen, then ask what is happening.",
+    browser:"Ask about the current scoped browser page or a safe test plan.",
+    narrator:"Ask for a plain-language summary of recent browser and workflow activity.",
+    pentest:"Describe an authorized assessment question.",
+    javascript:"Paste JavaScript for review or ask for an inspection snippet.",
+    council:"Ask a question for the multi-provider AI Council.",
+    code:"Paste an error or code fragment for explanation.",
+    findings:"Summarize evidence and draft a responsible finding."
+  };
+  document.getElementById("hudPrompt").placeholder = hints[mode];
+}
+function addBubble(role, text) {
+  const feed = document.getElementById("chatFeed");
+  const bubble = document.createElement("div");
+  bubble.className = "bubble " + role;
+  bubble.appendChild(textNode("div", role === "user" ? "YOU" : "VIBESEC · " + selectedMode.toUpperCase(), "meta"));
+  bubble.appendChild(textNode("div", text));
+  feed.appendChild(bubble);
+  feed.scrollTop = feed.scrollHeight;
+}
+async function hudContext() {
+  try {
+    if (selectedMode === "browser") return JSON.stringify(await api("/api/browser/inspect"));
+    if (selectedMode === "narrator" || selectedMode === "findings") return JSON.stringify(eventsCache.slice(0, 30));
+    if (selectedMode === "javascript") return "Current JS Lab draft:\n" + document.getElementById("jsSource").value.slice(0, 10000);
+    if (selectedMode === "code") return document.getElementById("workflowOutput").textContent.slice(0, 4000);
+  } catch (error) { return "No browser context is available: " + error.message; }
+  return "";
+}
+async function sendHudMessage(imageB64) {
+  const box = document.getElementById("hudPrompt");
+  const prompt = box.value.trim();
+  if (!prompt && !imageB64) return;
+  const actualPrompt = prompt || "Analyze the shared screen and explain the most relevant visible details.";
+  addBubble("user", actualPrompt);
+  box.value = "";
+  status("aiStatus", "Thinking…");
+  try {
+    const context = await hudContext();
+    const result = await api("/api/assistant", {
+      prompt: actualPrompt, mode: selectedMode, context: context,
+      history: hudHistory.slice(-10),
+      provider: document.getElementById("providerChoice").value,
+      target: document.getElementById("scopeOrigin").value.trim(),
+      image_b64: imageB64 || ""
+    });
+    const reply = result.reply || "(No reply returned.)";
+    addBubble("ai", reply + "\n\nProvider: " + (result.provider || "VibeSec AI"));
+    hudHistory.push({role: "user", text: actualPrompt}, {role: "ai", text: reply});
+    hudHistory = hudHistory.slice(-20);
+    status("aiStatus", result.provider || "Connected");
+    if (speechEnabled && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(new SpeechSynthesisUtterance(reply.slice(0, 1800)));
+    }
+  } catch (error) {
+    addBubble("ai", error.message + "\n\nStart VibeSec v3.2 on port 8888 and verify your provider key in Settings.");
+    status("aiStatus", "AI bridge offline");
+  }
+}
+async function toggleScreenShare() {
+  if (screenStream) {
+    screenStream.getTracks().forEach(function(track) { track.stop(); });
+    screenStream = null;
+    screenVideo = null;
+    status("screenButton", "Share screen");
+    return;
+  }
+  try {
+    screenStream = await navigator.mediaDevices.getDisplayMedia({video: true, audio: false});
+    screenVideo = document.createElement("video");
+    screenVideo.srcObject = screenStream;
+    screenVideo.muted = true;
+    await screenVideo.play();
+    screenStream.getVideoTracks()[0].addEventListener("ended", function() {
+      screenStream = null; screenVideo = null; status("screenButton", "Share screen");
+    });
+    status("screenButton", "Screen shared");
+  } catch (error) { alert("Screen sharing was not started: " + error.message); }
+}
+async function analyzeSharedScreen() {
+  if (!screenStream || !screenVideo) return alert("Share your screen first.");
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.min(1600, screenVideo.videoWidth || 1280);
+  canvas.height = Math.round(canvas.width * (screenVideo.videoHeight || 720) / (screenVideo.videoWidth || 1280));
+  canvas.getContext("2d").drawImage(screenVideo, 0, 0, canvas.width, canvas.height);
+  const base64 = canvas.toDataURL("image/jpeg", 0.78).split(",")[1];
+  selectMode("screen");
+  await sendHudMessage(base64);
+}
+async function voiceInput() {
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Recognition) return alert("Voice input is not supported by this browser. You can still use optional spoken responses.");
+  const recognition = new Recognition();
+  recognition.lang = navigator.language || "en-US";
+  recognition.interimResults = false;
+  recognition.maxAlternatives = 1;
+  status("voiceButton", "Listening…");
+  recognition.onresult = function(event) {
+    document.getElementById("hudPrompt").value = event.results[0][0].transcript;
+    status("voiceButton", "🎙 Voice input");
+    sendHudMessage();
+  };
+  recognition.onerror = function(event) { status("voiceButton", "🎙 Voice input"); alert("Voice input: " + event.error); };
+  recognition.onend = function() { status("voiceButton", "🎙 Voice input"); };
+  recognition.start();
+}
+function toggleSpeech() {
+  speechEnabled = !speechEnabled;
+  status("speechButton", speechEnabled ? "🔊 Speak: On" : "🔊 Speak: Off");
+  if (!speechEnabled && "speechSynthesis" in window) window.speechSynthesis.cancel();
+}
+async function enableNotifications() {
+  if (!("Notification" in window)) return alert("Desktop notifications are not available in this browser.");
+  const permission = await Notification.requestPermission();
+  notificationsEnabled = permission === "granted";
+  alert(notificationsEnabled ? "VibeSec notifications enabled." : "Notification permission was not granted.");
+}
+async function copyPairingToken() {
+  try {
+    const result = await api("/api/extension/pairing");
+    document.getElementById("pairToken").value = result.token;
+    await navigator.clipboard.writeText(result.token);
+    status("extensionStatus", "Pairing token copied. Paste it into the extension side panel. Keep it private.");
+  } catch (error) { alert(error.message); }
+}
+function openHud() { window.open("/hud", "VibeSecMiniHUD", "width=520,height=760,resizable=yes,scrollbars=yes"); }
+function renderEvents(events) {
+  eventsCache = events;
+  const root = document.getElementById("eventList");
+  const timeline = document.getElementById("timeline");
+  root.replaceChildren(); timeline.replaceChildren();
+  if (!events.length) {
+    root.appendChild(textNode("div", "No browser activity yet.", "muted tiny"));
+    timeline.appendChild(textNode("div", "No events yet.", "muted tiny"));
+    return;
+  }
+  events.slice(0, 60).forEach(function(event, index) {
+    const node = document.createElement("div");
+    node.className = "event " + (event.type === "blocked" ? "blocked" : "");
+    const top = document.createElement("div"); top.className = "eventTop";
+    top.appendChild(textNode("span", event.type || "event", "eventType"));
+    top.appendChild(textNode("span", event.time || "", "eventTime"));
+    node.append(top, textNode("div", event.message || "", "eventMessage"));
+    root.appendChild(node);
+    if (index < 14) timeline.appendChild(node.cloneNode(true));
+  });
+  status("eventCount", events.length + " events");
+  if (events[0] && events[0].id !== lastEventId) {
+    const newest = events[0];
+    lastEventId = newest.id;
+    status("adaptiveNotice", "I noticed: " + newest.message + " I can explain it or suggest a next step, but I will not act automatically.");
+    if (notificationsEnabled && document.hidden && "Notification" in window) {
+      new Notification("VibeSec activity", {body: newest.message.slice(0, 180)});
+    }
+  }
+}
+async function refreshEvents() {
+  try {
+    const result = await api("/api/browser/events?limit=100");
+    renderEvents(result.events || []);
+  } catch (error) { status("adaptiveNotice", "Activity feed unavailable: " + error.message); }
+}
+async function refreshAll() {
+  if (polling) return;
+  polling = true;
+  try { await refreshHealth(); await refreshEvents(); }
+  finally { polling = false; }
+}
+document.getElementById("hudPrompt").addEventListener("keydown", function(event) {
+  if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); sendHudMessage(); }
+});
+refreshScope().catch(function(error) { status("scopeStatus", error.message); });
+refreshAll();
+setInterval(refreshAll, 2500);
+if (new URLSearchParams(location.search).has("analyzeScreen")) {
+  toggleScreenShare().then(analyzeSharedScreen);
+}
+</script>
+</body>
+</html>
