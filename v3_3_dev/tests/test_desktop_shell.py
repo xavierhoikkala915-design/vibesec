@@ -128,6 +128,14 @@ class DesktopShellStaticTests(unittest.TestCase):
         self.assertIn('"/api/extension/detach"', server)
         self.assertIn("activeTab", workspaces)
 
+    def test_dashboard_reports_each_browser_connection_separately(self):
+        source = DESKTOP_APP.read_text(encoding="utf-8")
+        self.assertIn('self._get_json(APP_URL + "/api/extension/context")', source)
+        self.assertIn('self.browser_card.update_value("Running"', source)
+        self.assertIn('self.chrome_card.update_value("Attached"', source)
+        self.assertIn('self.chrome_card.update_value("Not attached"', source)
+        self.assertIn('health.get("browser")', source)
+
     def test_browser_targets_are_explicitly_separate(self):
         app = DESKTOP_APP.read_text(encoding="utf-8")
         browser_page_start = app.index("class BrowserLabPage(QWidget):")
