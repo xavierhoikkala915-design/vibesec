@@ -63,6 +63,7 @@ Status labels:
 |---|---|---|
 | Page-context JavaScript inspection | Implemented / preview | User reviews and explicitly approves each run |
 | Snippet result capture | Implemented / preview | Result/error shown in UI |
+| Persistent local snippet library | Implemented / preview | Save, load, and delete JavaScript snippets; no automatic execution |
 | Snippet library | Planned | Searchable categories, tags, and favorites |
 | Script templates | Planned | DOM, forms, headers, accessibility, and client-side checks |
 | Before/after page comparison | Planned | Compare snapshots without auto-changing page state |
@@ -73,6 +74,7 @@ Status labels:
 | Feature | Status | Acceptance criteria |
 |---|---|---|
 | JSON workflow definition | Implemented / preview | Maximum 25 steps and type validation |
+| Basic visual step builder | Implemented / preview | Add, reorder, and remove steps alongside the advanced JSON editor |
 | Navigate/click/fill/wait/inspect/screenshot steps | Implemented / preview | Runs only after explicit approval |
 | Workflow narration | Implemented / preview | Each step appears in activity feed |
 | Pause/resume/stop endpoints | Implemented / preview | Stop occurs at safe step boundaries |
@@ -133,7 +135,7 @@ Adaptive behavior is locked: notice, explain, and suggest; never act without app
 | Manual finding creation | Implemented / preview | Researcher enters title, severity, confidence, evidence, recommendation |
 | Local project registry | Implemented / preview | Project links to an approved origin |
 | Findings database | Implemented / preview | Separate database and additive schema |
-| Markdown/JSON export | Implemented / preview | Report saved to local evidence folder |
+| Markdown/JSON/HTML export | Implemented / preview | HTML escapes researcher-supplied content; report saved to local evidence folder |
 | CORS review | Planned | Passive observation and careful context |
 | Source map and asset inventory | Planned | Only for approved origins |
 | Form/endpoint inventory | Planned | Metadata only by default |
