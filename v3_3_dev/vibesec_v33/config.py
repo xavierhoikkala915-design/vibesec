@@ -10,6 +10,7 @@ HEADLESS = os.environ.get("VIBESEC_V33_HEADLESS", "0").lower() in {"1", "true", 
 MAX_BODY_BYTES = 1024 * 1024
 MAX_JS_CHARS = 24_000
 MAX_WORKFLOW_STEPS = 25
+MAX_WORKFLOW_SECONDS = 300
 MAX_EVENTS = 400
 
 CONFIG_DIR = Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config"))) / "vibesec-v33"
