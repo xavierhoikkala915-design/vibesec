@@ -1,0 +1,76 @@
+# VibeSec v3.3 Development Preview
+
+This is the first modular v3.3 development slice. It runs alongside the stable v3.2 app and does not overwrite it.
+
+## What works in this preview
+
+- Local Browser Lab at http://127.0.0.1:8890.
+- Exact-origin Scope Manager with an explicit authorization acknowledgement.
+- Isolated Playwright Chromium session.
+- Navigate, inspect page summary, view console/network activity, click, fill, capture screenshots.
+- JavaScript Lab that requires explicit approval and only runs in the currently scoped browser page.
+- Bounded workflow runner (navigate, click, fill, wait, inspect, screenshot).
+- Mini HUD 3.0 with eight planned modes, activity narration, adaptive suggestions, optional speech, click-to-start voice input, notifications, and a separate HUD window.
+- AI chat bridge to the existing v3.2 backend at http://127.0.0.1:8888/chat. Start v3.2 to use configured Gemini/Groq/OpenRouter keys and Council mode.
+- Chrome extension starter in extension/; it uses user-invoked activeTab rather than blanket access to all websites.
+
+## Requirements
+
+- Python 3.10 or newer.
+- Linux with a graphical desktop for visible Chromium mode.
+- Internet access for the initial Playwright package and Chromium download.
+- v3.2 is optional, but required for Mini HUD AI responses using your existing provider keys.
+
+## Easy setup
+
+From the VibeSec repository root:
+
+    cd v3_3_dev
+    ./setup.sh
+    ./start.sh
+
+The setup script creates a local virtual environment, installs Playwright, downloads Chromium, and runs unit tests. It does not use sudo or change system Python packages.
+
+Then open http://127.0.0.1:8890.
+
+Keep the terminal open. Press Ctrl+C to stop the preview. The first browser launch is visible by default. To use headless mode, edit start.sh and export VIBESEC_V33_HEADLESS=1 before launching.
+
+If Chromium reports missing Linux libraries, install the dependencies for your Linux distribution, then run ./.venv/bin/python -m playwright install chromium again. Do not run the setup script as root.
+
+## First-use safety setup
+
+1. Add the exact target origin, including scheme and non-default port if present (for example, https://lab.example.test or http://127.0.0.1:3000).
+2. Read the authorization statement and tick the confirmation.
+3. Click Add scope.
+4. Launch the isolated browser.
+5. Navigate only to an origin listed in the Scope Manager.
+6. Browser click/fill, workflow execution, and JavaScript Lab require additional confirmation.
+
+Origins are exact matches. If the page depends on a CDN or identity provider, add each origin only if it is also within your written authorization. Requests to other origins are blocked and recorded.
+
+## AI and v3.2 integration
+
+Start the stable v3.2 app separately on port 8888, configure your provider keys there, and leave it running. The v3.3 preview makes a local server-to-server call to v3.2's chat endpoint. If v3.2 is not running, Browser Lab still works; AI features show a helpful connection error.
+
+## Evidence and local data
+
+- Scope config: ~/.config/vibesec-v33/scope.json
+- Pairing token: ~/.config/vibesec-v33/local.token
+- Screenshots: ~/VibeSec_Evidence/v3.3/
+
+These files are outside the repository and should never be committed. Browser contexts are temporary and close when you stop the session.
+
+## Chrome extension starter
+
+1. Open chrome://extensions.
+2. Enable Developer mode.
+3. Select Load unpacked and choose v3_3_dev/extension.
+4. Open VibeSec Browser Lab and copy the local pairing token from the HUD/extension panel.
+5. Paste the token into the extension side panel.
+6. Click Inspect this tab on a tab whose exact origin is already in VibeSec scope.
+
+The extension only obtains access after the user invokes it. It collects page title, URL, headings, and form counts; it does not harvest form values, cookies, passwords, or page storage.
+
+## Current limitations
+
+This is a development preview, not the finished v3.3 release. The complete drag-and-drop workflow editor, recorder/replay, persistent findings database, specialist AI agents, ZAP integration, and full Chrome extension control are still planned. Do not use it as a substitute for a full professional assessment platform.
