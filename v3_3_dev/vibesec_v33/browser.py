@@ -337,6 +337,32 @@ class BrowserWorker:
         self._emit("browser_tab", "Closed an isolated-browser tab.", tab_id=selected_id)
         return {"status": "closed", "closed_tab_id": selected_id, "active_tab_id": self._active_page_id}
 
+    def _do_control(self, action: str, tab_id: str | None = None) -> dict:
+        self._ensure()
+        if tab_id:
+            self._set_active_page(str(tab_id))
+        self.scope.require(self._page.url)
+        action = str(action).strip().lower()
+        if action == "back":
+            response = self._page.go_back(wait_until="domcontentloaded", timeout=15000)
+        elif action == "forward":
+            response = self._page.go_forward(wait_until="domcontentloaded", timeout=15000)
+        elif action == "reload":
+            response = self._page.reload(wait_until="domcontentloaded", timeout=20000)
+        elif action == "stop":
+            self._page.evaluate("window.stop()")
+            response = None
+        else:
+            raise BrowserError("Supported browser controls are back, forward, reload, and stop.")
+        self._emit("browser_control", "Performed a user-requested browser navigation control.", action=action, url=self._page.url)
+        return {
+            "action": action,
+            "url": self.safe_url(self._page.url),
+            "title": self._page.title(),
+            "http_status": response.status if response else None,
+            "active_tab_id": self._active_page_id,
+        }
+
     def _do_navigate(self, url: str, tab_id: str | None = None) -> dict:
         self._ensure()
         if tab_id:
