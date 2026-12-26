@@ -38,6 +38,46 @@ class DesktopShellStaticTests(unittest.TestCase):
         self.assertIn('env.insert("VIBESEC_V33_HOST", "127.0.0.1")', source)
         self.assertIn('env.insert("VIBESEC_V33_PORT", "8890")', source)
 
+    def test_desktop_manages_original_v32_ai_bridge(self):
+        app = DESKTOP_APP.read_text(encoding="utf-8")
+        self.assertIn("class AIServiceSupervisor(QObject):", app)
+        self.assertIn('V32_SCRIPT = V32_ROOT / "vibesec_studio_v3.py"', app)
+        self.assertIn('V32_UI = V32_ROOT / "v3_ui.html"', app)
+        self.assertIn('V32_HEALTH_URL = "http://127.0.0.1:8888/api/health"', app)
+        self.assertIn('env.insert("VIBESEC_HOST", "127.0.0.1")', app)
+        self.assertIn('env.insert("VIBESEC_PORT", "8888")', app)
+        self.assertIn('process.setArguments(["-u", str(V32_SCRIPT)])', app)
+        self.assertIn('os.kill(pid, signal.SIGINT)', app)
+        self.assertNotIn('env.insert("VIBESEC_HOME"', app)
+        self.assertNotIn('env.insert("VIBESEC_WORKSPACE"', app)
+        self.assertNotIn('env.insert("VIBESEC_AUTH_FILE"', app)
+
+    def test_start_vibesec_button_starts_both_services(self):
+        app = DESKTOP_APP.read_text(encoding="utf-8")
+        self.assertIn("self.start_button.clicked.connect(self.start_all_services)", app)
+        self.assertIn("self.supervisor.start()", app)
+        self.assertIn("self.ai_supervisor.start()", app)
+        self.assertIn("self.ai_supervisor.stop()", app)
+
+    def test_ai_studio_has_manual_bridge_controls(self):
+        source = WORKSPACES.read_text(encoding="utf-8")
+        for value in (
+            "Start v3.2 AI Bridge", "Restart AI Bridge", "Stop AI Bridge",
+            "def set_bridge_controls", "def set_bridge_status",
+        ):
+            self.assertIn(value, source)
+
+    def test_desktop_uses_correct_v32_health_endpoint(self):
+        app = DESKTOP_APP.read_text(encoding="utf-8")
+        self.assertIn('V32_HEALTH_URL = "http://127.0.0.1:8888/api/health"', app)
+        self.assertIn("self._get_json(V32_HEALTH_URL)", app)
+        self.assertNotIn('self._get_json("http://127.0.0.1:8888/health")', app)
+
+    def test_expected_client_disconnects_do_not_spam_broken_pipe_tracebacks(self):
+        server = SERVER.read_text(encoding="utf-8")
+        self.assertIn("def handle_error(self, request, client_address):", server)
+        self.assertIn("isinstance(error, (BrokenPipeError, ConnectionResetError))", server)
+
     def test_desktop_health_check_uses_local_pairing_token(self):
         source = DESKTOP_APP.read_text(encoding="utf-8")
         self.assertIn('"X-VibeSec-Token"', source)
