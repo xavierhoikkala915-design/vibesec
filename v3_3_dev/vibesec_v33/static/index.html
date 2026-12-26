@@ -34,6 +34,13 @@ header{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-c
 .chatMeta select{width:auto;min-width:145px}
 .quickPrompts{display:flex;flex-wrap:wrap;gap:7px;margin:8px 0 12px}
 .quickPrompts button{font-size:11px}
+
+.toolboxGrid{max-width:1180px;margin:0 auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.toolboxGrid .cardBody{min-height:145px}
+.toolboxLabel{display:inline-block;font-size:10px;font-weight:800;letter-spacing:1px;color:#8be9ff;margin-bottom:8px}
+.installGuide{white-space:pre-wrap;overflow:auto;font-size:12px;line-height:1.5;background:#07101a;border:1px solid var(--line);border-radius:10px;padding:14px;color:#b8d8e9}
+@media(max-width:850px){.toolboxGrid{grid-template-columns:1fr}}
+
 .settingsGrid{max-width:1000px;margin:0 auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .settingRow{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid var(--line)}
 .settingRow:last-child{border:0}
@@ -54,7 +61,7 @@ body.no-motion *,body.no-motion *::before,body.no-motion *::after{transition:non
 <body>
 <header>
   <div class="brand">⚡ VibeSec AI Studio <small>V4.0 DEV</small></div>
-  <nav class="workspaceNav" aria-label="Main workspaces"><button id="navChat" class="workspaceNavBtn active" onclick="switchWorkspaceTab('chat')">Chat</button><button id="navWorkbench" class="workspaceNavBtn" onclick="switchWorkspaceTab('workbench')">Workbench</button><button id="navSettings" class="workspaceNavBtn" onclick="switchWorkspaceTab('settings')">Settings</button></nav>
+  <nav class="workspaceNav" aria-label="Main workspaces"><button id="navChat" class="workspaceNavBtn active" onclick="switchWorkspaceTab('chat')">Chat</button><button id="navWorkbench" class="workspaceNavBtn" onclick="switchWorkspaceTab('workbench')">Workbench</button><button id="navToolbox" class="workspaceNavBtn" onclick="switchWorkspaceTab('toolbox')">Toolbox</button><button id="navSettings" class="workspaceNavBtn" onclick="switchWorkspaceTab('settings')">Settings</button></nav>
   <div class="headerRight"><span id="healthPill" class="statusPill">Connecting…</span><button class="small" onclick="openHud()">Pop-out Mini HUD</button></div>
 </header>
 
@@ -86,6 +93,31 @@ body.no-motion *,body.no-motion *::before,body.no-motion *::after{transition:non
   </div>
 </section>
 
+<section id="toolboxWorkspace" class="workspacePage hidden">
+  <div class="chatHero">
+    <div><div class="tag" style="display:inline-block;margin-bottom:8px">VIBESEC FIELD GUIDE · 4.0</div><h1>Security Toolbox.</h1><p>Professional tools, repeatable workflows, and operator tips. Start with passive review and stay inside your approved scope.</p></div>
+    <span class="statusPill">Scope-first mode</span>
+  </div>
+  <div class="toolboxGrid">
+    <section class="card"><div class="cardHead"><span>🌐 Recon & network inventory</span><span class="tag">Authorized only</span></div><div class="cardBody"><div class="toolboxLabel">NMAP · DIG · OPENSSL</div><p>Map approved hosts and services, review DNS records, and inspect TLS certificates. The native Tool Manager checks installation status; it does not run scans.</p><p class="muted tiny">Use exact approved hosts/CIDRs, exclusions, conservative timing, and a short test window.</p></div></section>
+    <section class="card"><div class="cardHead"><span>🕸️ Web & API analysis</span><span class="tag">Existing VibeSec tools</span></div><div class="cardBody"><div class="toolboxLabel">HTTP REPEATER · HEADERS · OPENAPI</div><p>Review response headers, cookies, CORS/CSP, redirects, API surface and response differences. Keep the request/response baseline for evidence.</p><p class="muted tiny">Use Browser Lab or HTTP Repeater in Workbench only after adding the exact origin to Scope Manager.</p></div></section>
+    <section class="card"><div class="cardHead"><span>🧩 Source & dependency audit</span><span class="tag">Local code</span></div><div class="cardBody"><div class="toolboxLabel">SEMGREP · BANDIT · PIP-AUDIT · NPM · TRIVY</div><p>Review source-code patterns, Python and JavaScript dependencies, local filesystem configuration, and container images. Validate scanner findings manually.</p><p class="muted tiny">Prefer local repository analysis before testing a deployed service.</p></div></section>
+    <section class="card"><div class="cardHead"><span>📁 Findings & evidence</span><span class="tag">Reproducible</span></div><div class="cardBody"><div class="toolboxLabel">SCREENSHOTS · TIMELINE · REPORTS</div><p>Keep evidence minimal, redact secrets, record impact and confidence, include reproduction steps, and attach a concrete remediation.</p><p class="muted tiny">Export reports from Workbench → Findings & Reports.</p></div></section>
+    <section class="card"><div class="cardHead"><span>🧭 Quick playbook: web baseline</span></div><div class="cardBody"><ol><li>Confirm written authorization and exact origin scope.</li><li>Capture a baseline response.</li><li>Review TLS, headers, cookie flags, CORS and redirects.</li><li>Record observations without claiming unverified vulnerabilities.</li><li>Save evidence and recommended fixes.</li></ol></div></section>
+    <section class="card"><div class="cardHead"><span>🧪 Quick playbook: code audit</span></div><div class="cardBody"><ol><li>Identify the repository and supported language.</li><li>Review lockfiles and dependency manifests.</li><li>Run local static analysis with Semgrep/Bandit.</li><li>Verify and prioritize findings.</li><li>Retest the fix and update the report.</li></ol></div></section>
+    <section class="card"><div class="cardHead"><span>📦 Debian / Chromebook Linux install guide</span></div><div class="cardBody"><pre class="installGuide" id="toolInstallGuide">sudo apt-get update
+sudo apt-get install -y nmap dnsutils openssl curl jq npm pipx
+
+pipx install semgrep
+pipx install bandit
+pipx install pip-audit
+
+# Install Trivy using its official Linux instructions.</pre><button class="primary" onclick="copyToolInstallGuide()">Copy install guide</button><p class="muted tiny">These are manual installation suggestions only. VibeSec does not execute package installs.</p></div></section>
+    <section class="card"><div class="cardHead"><span>🛡️ Operator guardrails</span></div><div class="cardBody"><ul><li>Written permission and an exact scope first.</li><li>Never test third-party or excluded assets.</li><li>Use the minimum intensity that answers the question.</li><li>Stop immediately when scope is unclear.</li><li>Protect cookies, tokens, personal data and secrets.</li></ul></div></section>
+  </div>
+  <section class="card" style="max-width:1180px;margin:14px auto 0"><div class="cardHead"><span>💡 Field note</span><button class="small" onclick="nextOperatorTip()">Next tip</button></div><div class="cardBody"><div id="toolboxOperatorTip">Record the exact in-scope host and the approved test window before starting active network testing.</div></div></section>
+</section>
+
 <section id="settingsWorkspace" class="workspacePage hidden">
   <div class="chatHero"><div><h1>Control Room Settings</h1><p>Personalize the web workspace on this device. Security scope and local-only protections stay enforced.</p></div></div>
   <div class="settingsGrid">
@@ -95,7 +127,7 @@ body.no-motion *,body.no-motion *::before,body.no-motion *::after{transition:non
       <div class="settingRow"><label for="webMotion">Enable interface motion</label><input id="webMotion" type="checkbox" style="width:auto" checked></div>
     </div></section>
     <section class="card"><div class="cardHead">🚀 Startup & defaults</div><div class="cardBody">
-      <div class="settingRow"><label for="webDefaultView">Default workspace</label><select id="webDefaultView"><option value="chat">Chat</option><option value="workbench">Workbench</option></select></div>
+      <div class="settingRow"><label for="webDefaultView">Default workspace</label><select id="webDefaultView"><option value="chat">Chat</option><option value="workbench">Workbench</option><option value="toolbox">Toolbox</option></select></div>
       <div class="settingRow"><label for="webDefaultProvider">Default AI provider</label><select id="webDefaultProvider"><option value="auto">Auto</option><option value="google">Gemini</option><option value="groq">Groq</option><option value="openrouter">OpenRouter</option></select></div>
       <p class="muted tiny">These preferences are stored locally in this browser. API keys remain in your existing VibeSec v3.2 settings and are never saved in browser preferences.</p>
       <button class="primary full" onclick="saveWebPreferences()">Save preferences</button><div class="muted tiny" id="webSettingsStatus" style="margin-top:8px">Ready.</div>
@@ -332,10 +364,12 @@ function switchWorkspaceTab(name) {
   const chat = document.getElementById("chatWorkspace");
   const workbench = document.getElementById("mainLayout");
   const settings = document.getElementById("settingsWorkspace");
+  const toolbox = document.getElementById("toolboxWorkspace");
   chat.classList.toggle("hidden", name !== "chat");
   settings.classList.toggle("hidden", name !== "settings");
+  toolbox.classList.toggle("hidden", name !== "toolbox");
   workbench.style.display = name === "workbench" ? "" : "none";
-  for (const [id,key] of [["navChat","chat"],["navWorkbench","workbench"],["navSettings","settings"]]) {
+  for (const [id,key] of [["navChat","chat"],["navWorkbench","workbench"],["navToolbox","toolbox"],["navSettings","settings"]]) {
     const button = document.getElementById(id);
     if (button) button.classList.toggle("active", key === name);
   }
@@ -434,6 +468,19 @@ async function sendChatTabMessage() {
   } finally {
     button.disabled=false;
     box.focus();
+  }
+}
+function copyToolInstallGuide() {
+  const text = document.getElementById("toolInstallGuide").textContent;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(() => {
+      const tip = document.getElementById("toolboxOperatorTip");
+      tip.textContent = "Install guide copied. Review each package and run the commands manually in your Linux terminal.";
+    }).catch(() => {
+      document.getElementById("toolboxOperatorTip").textContent = "Clipboard access was blocked. Select and copy the install guide manually.";
+    });
+  } else {
+    document.getElementById("toolboxOperatorTip").textContent = "Clipboard access is unavailable. Select and copy the install guide manually.";
   }
 }
 function applyWebPreferences() {
