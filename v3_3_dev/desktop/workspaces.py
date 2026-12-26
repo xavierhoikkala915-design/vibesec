@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 ROOT = Path(__file__).resolve().parents[1]
+EXTENSION_DIR = ROOT / "extension"
 APP_URL = "http://127.0.0.1:8890"
 CONFIG_DIR = Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config"))) / "vibesec-v33"
 DATA_DIR = Path(os.environ.get("XDG_DATA_HOME", str(Path.home() / ".local/share"))) / "vibesec-v33"
@@ -256,42 +257,134 @@ class AIStudioPage(WorkspacePage):
 
 
 class ChromeCompanionPage(WorkspacePage):
+    REQUIRED_FILES = ("manifest.json", "service_worker.js", "sidepanel.html", "sidepanel.js")
+
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         root = QVBoxLayout(self)
-        root.addWidget(self.muted("Connect the separately installed VibeSec Chrome Companion extension to one real Chrome tab. The extension uses user-invoked activeTab permissions; it does not silently control every tab."))
-        root.addWidget(self.heading("Pairing"))
-        row = QHBoxLayout()
-        self.copy_token_button = QPushButton("Copy local pairing token")
+        root.setSpacing(12)
+        root.addWidget(self.muted(
+            "Manage the local VibeSec Browser Companion package and its connection to one real Chrome tab. "
+            "Chrome controls extension installation and reload; Desktop verifies the package, opens the right folders, "
+            "handles local pairing, and displays the attached-tab status."
+        ))
+
+        root.addWidget(self.heading("Extension package"))
+        self.package_status = self.muted("Package not checked yet.")
+        root.addWidget(self.package_status)
+        self.package_details = self.output_box("Extension package verification will appear here.")
+        self.package_details.setMaximumHeight(115)
+        root.addWidget(self.package_details)
+        package_row = QHBoxLayout()
+        self.verify_button = QPushButton("Verify Package")
+        self.verify_button.setObjectName("primaryButton")
+        self.verify_button.clicked.connect(self.verify_package)
+        self.open_folder_button = QPushButton("Open Extension Folder")
+        self.open_folder_button.clicked.connect(self.open_extension_folder)
+        self.copy_path_button = QPushButton("Copy Folder Path")
+        self.copy_path_button.clicked.connect(self.copy_extension_path)
+        self.open_extensions_button = QPushButton("Open Chrome Extensions")
+        self.open_extensions_button.clicked.connect(self.open_chrome_extensions)
+        for button in (self.verify_button, self.open_folder_button, self.copy_path_button, self.open_extensions_button):
+            package_row.addWidget(button)
+        root.addLayout(package_row)
+
+        root.addWidget(self.heading("Pairing & connection"))
+        pair_row = QHBoxLayout()
+        self.copy_token_button = QPushButton("Copy Local Pairing Token")
         self.copy_token_button.setObjectName("primaryButton")
         self.copy_token_button.clicked.connect(self.copy_token)
-        self.open_extensions_button = QPushButton("Open Chrome Extensions")
-        self.open_extensions_button.clicked.connect(lambda: __import__("webbrowser").open("chrome://extensions"))
-        self.refresh_button = QPushButton("Refresh connection")
+        self.refresh_button = QPushButton("Refresh Connection")
         self.refresh_button.clicked.connect(self.refresh_status)
-        row.addWidget(self.copy_token_button)
-        row.addWidget(self.open_extensions_button)
-        row.addWidget(self.refresh_button)
-        root.addLayout(row)
-        root.addWidget(self.heading("Connection status"))
-        self.status = self.muted("Not checked yet.")
+        self.disconnect_button = QPushButton("Disconnect Attached Tab")
+        self.disconnect_button.clicked.connect(self.disconnect_tab)
+        pair_row.addWidget(self.copy_token_button)
+        pair_row.addWidget(self.refresh_button)
+        pair_row.addWidget(self.disconnect_button)
+        root.addLayout(pair_row)
+
+        self.status = self.muted("Connection not checked yet.")
         root.addWidget(self.status)
         self.attached = self.output_box("No Chrome tab attached yet.")
         root.addWidget(self.attached, 1)
-        root.addWidget(self.heading("Setup"))
+
+        root.addWidget(self.heading("Install / update checklist"))
         instructions = (
-            "1. Open chrome://extensions and enable Developer mode.\n"
-            "2. Load unpacked from the repository folder: v3_3_dev/extension.\n"
-            "3. Open the VibeSec Companion side panel and paste the pairing token copied above.\n"
-            "4. In regular Chrome, visit an origin you have explicitly added to Scope Manager.\n"
-            "5. Invoke the extension and choose Attach / inspect this tab.\n"
-            "6. Return here and press Refresh connection. Keep the extension side panel open for queued JavaScript."
+            "1. Click Open Chrome Extensions and enable Developer mode.\n"
+            "2. For a first install, click Load unpacked and select the exact folder shown above.\n"
+            "3. After a VibeSec update, return to chrome://extensions and click Reload on the VibeSec Browser Companion card.\n"
+            "4. Open the extension side panel and paste the local pairing token from this screen.\n"
+            "5. Visit an exact origin you have authorized in Scope Manager, then choose Attach / inspect this tab.\n"
+            "6. Return here and click Refresh Connection. Keep the extension side panel open while using real-Chrome JavaScript execution."
         )
         root.addWidget(self.muted(instructions))
-        root.addWidget(self.muted("The pairing token is copied only after you request it. Do not share it or paste it into a webpage."))
+        root.addWidget(self.muted(
+            "Permission model: the extension uses activeTab and scripting for a tab you explicitly invoke. "
+            "Desktop cannot silently install, reload, or remove Chrome extensions; those actions remain in Chrome's own extension manager."
+        ))
+        self.verify_package()
+
+    def verify_package(self) -> None:
+        manifest_path = EXTENSION_DIR / "manifest.json"
+        try:
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            if manifest.get("manifest_version") != 3:
+                raise ValueError("The extension manifest must use Manifest V3.")
+            background = manifest.get("background", {}).get("service_worker", "")
+            side_panel = manifest.get("side_panel", {}).get("default_path", "")
+            required = list(self.REQUIRED_FILES)
+            if background and background not in required:
+                required.append(background)
+            if side_panel and side_panel not in required:
+                required.append(side_panel)
+            checks = {name: (EXTENSION_DIR / name).is_file() for name in required}
+            missing = [name for name, exists in checks.items() if not exists]
+            permissions = manifest.get("permissions", [])
+            details = [
+                f"Name: {manifest.get('name', '(unnamed)')}",
+                f"Version: {manifest.get('version', '(unknown)')}",
+                f"Manifest: V{manifest.get('manifest_version')}",
+                f"Folder: {EXTENSION_DIR}",
+                "Permissions: " + ", ".join(permissions),
+                "",
+                "Files:",
+            ]
+            details.extend(("  " + ("✓ " if exists else "✗ ") + name) for name, exists in checks.items())
+            self.package_details.setPlainText("\n".join(details))
+            if missing:
+                self.package_status.setText("Package incomplete · Missing: " + ", ".join(missing))
+            else:
+                self.package_status.setText(
+                    f"Package ready · {manifest.get('name', 'VibeSec Companion')} v{manifest.get('version', '?')} · "
+                    f"{len(checks)} required files verified. Chrome install status is managed by Chrome."
+                )
+        except Exception as exc:
+            self.package_status.setText("Package verification failed: " + str(exc))
+            self.package_details.setPlainText(f"Checked folder:\n{EXTENSION_DIR}\n\n{exc}")
+
+    def open_extension_folder(self) -> None:
+        if not EXTENSION_DIR.is_dir():
+            self.status.setText("Extension folder was not found: " + str(EXTENSION_DIR))
+            return
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(EXTENSION_DIR)))
+        self.status.setText("Opened the unpacked VibeSec Browser Companion folder.")
+
+    def copy_extension_path(self) -> None:
+        QApplication.clipboard().setText(str(EXTENSION_DIR))
+        self.status.setText("Extension folder path copied. Select this exact folder in Chrome's Load unpacked dialog.")
+
+    def open_chrome_extensions(self) -> None:
+        import webbrowser
+        opened = webbrowser.open("chrome://extensions")
+        self.status.setText(
+            "Opened Chrome's extension manager. Enable Developer mode; use Load unpacked for first install or Reload after updates."
+            if opened else
+            "Could not open chrome://extensions automatically. Enter chrome://extensions in Chrome's address bar."
+        )
 
     def copy_token(self) -> None:
-        self.api("GET", "/api/extension/pairing", success=self._copy_token_ready, failure=lambda err: self.status.setText(err))
+        self.api("GET", "/api/extension/pairing", success=self._copy_token_ready,
+                 failure=lambda err: self.status.setText("Could not retrieve pairing token: " + err))
 
     def _copy_token_ready(self, result: dict) -> None:
         token = str(result.get("token") or "")
@@ -299,19 +392,48 @@ class ChromeCompanionPage(WorkspacePage):
             self.status.setText("The backend did not return a valid local pairing token.")
             return
         QApplication.clipboard().setText(token)
-        self.status.setText("Pairing token copied to the clipboard. Paste it only into the VibeSec Companion extension side panel.")
+        self.status.setText("Local pairing token copied. Paste it only into the VibeSec Companion side panel; never share it.")
 
     def refresh_status(self) -> None:
-        self.api("GET", "/api/extension/context", success=self._show_context, failure=lambda err: self.status.setText(err))
+        self.api("GET", "/api/extension/context", success=self._show_context,
+                 failure=lambda err: self.status.setText("Connection check failed: " + err))
 
     def _show_context(self, result: dict) -> None:
         page = result.get("page")
         if not isinstance(page, dict):
-            self.status.setText("Extension is not attached to a Chrome tab yet.")
-            self.attached.setPlainText("No real Chrome tab has been attached.\n\nLoad and pair the extension, add the target origin to Scope Manager, then invoke Attach / inspect this tab.")
+            self.status.setText("Not attached · The extension package may be loaded, but no Chrome tab has been attached.")
+            self.attached.setPlainText(
+                "No real Chrome tab is attached.\n\n"
+                "1. Verify/load the unpacked extension.\n"
+                "2. Pair it with the local token.\n"
+                "3. Visit an authorized target origin.\n"
+                "4. Invoke the extension and choose Attach / inspect this tab."
+            )
+            self.disconnect_button.setEnabled(False)
             return
-        self.status.setText("Chrome Companion attached.")
-        self.attached.setPlainText(json.dumps(page, indent=2, ensure_ascii=False))
+        self.status.setText("Attached · Chrome Companion has connected a real Chrome tab.")
+        self.attached.setPlainText(
+            f"Title: {page.get('title', '')}\n"
+            f"URL: {page.get('url', '')}\n"
+            f"Authorized origin: {page.get('origin', '')}\n"
+            f"Chrome tab ID: {page.get('tab_id', '')}\n"
+            f"Chrome window ID: {page.get('window_id', '')}\n"
+            f"Attached at: {page.get('attached_at', '')}\n\n"
+            "The attached tab is available to JavaScript Lab after each script is reviewed and approved."
+        )
+        self.disconnect_button.setEnabled(True)
+
+    def disconnect_tab(self) -> None:
+        if not self.confirm(
+            self, "Disconnect Chrome tab",
+            "Clear VibeSec's attached-tab context and cancel any pending approved Chrome command? "
+            "This does not uninstall or disable the extension.",
+        ):
+            return
+        self.disconnect_button.setEnabled(False)
+        self.api("POST", "/api/extension/detach", {},
+                 success=lambda result: (self.status.setText("Chrome tab disconnected from VibeSec."), self.refresh_status()),
+                 failure=lambda err: (self.disconnect_button.setEnabled(True), self.status.setText("Could not disconnect: " + err)))
 
 
 class JavaScriptLabPage(WorkspacePage):
