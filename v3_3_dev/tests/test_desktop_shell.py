@@ -100,6 +100,31 @@ class DesktopShellStaticTests(unittest.TestCase):
             self.assertIn(endpoint, server)
             self.assertIn(endpoint, ui)
 
+    def test_browser_control_actions_are_connected_end_to_end(self):
+        browser = BROWSER.read_text(encoding="utf-8")
+        server = SERVER.read_text(encoding="utf-8")
+        app = DESKTOP_APP.read_text(encoding="utf-8")
+        for action in ("back", "forward", "reload", "stop"):
+            self.assertIn(f'action == "{action}"', browser)
+            self.assertIn(f'"{action}"', app)
+        self.assertIn('"/api/browser/control"', server)
+        self.assertIn('"/api/browser/control"', app)
+        self.assertIn("def inspect_active_page", app)
+        self.assertIn("def capture_screenshot", app)
+        self.assertIn("def review_security", app)
+
+    def test_chrome_companion_management_is_present(self):
+        workspaces = WORKSPACES.read_text(encoding="utf-8")
+        server = SERVER.read_text(encoding="utf-8")
+        for feature in (
+            "def verify_package", "def open_extension_folder", "def copy_extension_path",
+            "def open_chrome_extensions", "def copy_token", "def refresh_status",
+            "def disconnect_tab", "service_worker.js", "sidepanel.html", "sidepanel.js",
+        ):
+            self.assertIn(feature, workspaces)
+        self.assertIn('"/api/extension/detach"', server)
+        self.assertIn("activeTab", workspaces)
+
     def test_browser_tab_switch_brings_page_to_front(self):
         source = BROWSER.read_text(encoding="utf-8")
         self.assertIn("page.bring_to_front()", source)
