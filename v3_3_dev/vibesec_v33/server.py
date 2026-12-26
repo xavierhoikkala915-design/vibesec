@@ -52,6 +52,8 @@ WORKFLOWS = WorkflowRunner(BROWSER, SCOPE, EVENTS)
 STORE = Store()
 EXTENSION_CONTEXT: dict | None = None
 EXTENSION_LOCK = threading.RLock()
+EXTENSION_COMMAND: dict | None = None
+EXTENSION_COMMAND_LOCK = threading.RLock()
 
 
 def _call_v32_chat(payload: dict) -> dict:
@@ -189,6 +191,39 @@ class V33Handler(BaseHTTPRequestHandler):
             if path == "/api/extension/context":
                 with EXTENSION_LOCK:
                     return self._json({"page": dict(EXTENSION_CONTEXT) if EXTENSION_CONTEXT else None})
+            if path == "/api/extension/command/next":
+                import time
+                with EXTENSION_COMMAND_LOCK:
+                    command = EXTENSION_COMMAND
+                    if command and command.get("status") == "pending":
+                        if time.time() > command.get("expires_at", 0):
+                            command["status"] = "expired"
+                            command["error"] = "The command expired before the extension received it."
+                        else:
+                            command["status"] = "running"
+                            command["started_at"] = time.time()
+                            return self._json({"command": {
+                                "id": command["id"],
+                                "source": command["source"],
+                                "tab_id": command["tab_id"],
+                                "origin": command["origin"],
+                            }})
+                    if command and command.get("status") == "running" and time.time() - command.get("started_at", time.time()) > 45:
+                        command["status"] = "failed"
+                        command["error"] = "The extension did not return a result before the execution deadline."
+                    return self._json({"command": None})
+            if path == "/api/extension/command/status":
+                command_id = parse_qs(parsed.query).get("id", [""])[0]
+                with EXTENSION_COMMAND_LOCK:
+                    command = EXTENSION_COMMAND
+                    if not command or not command_id or not hmac.compare_digest(str(command.get("id", "")), command_id):
+                        return self._json({"status": "missing", "error": "Command not found."}, 404)
+                    return self._json({
+                        "id": command["id"],
+                        "status": command.get("status", "unknown"),
+                        "result": command.get("result"),
+                        "error": command.get("error", ""),
+                    })
             if path == "/api/browser/events":
                 limit = parse_qs(parsed.query).get("limit", ["100"])[0]
                 return self._json({"events": BROWSER.call("events", int(limit))})
@@ -342,6 +377,71 @@ class V33Handler(BaseHTTPRequestHandler):
                 report = export_findings(STORE.findings(), format_name)
                 EVENTS("report", "Exported a local findings report.", path=report["path"], count=report["count"])
                 return self._json(report)
+            if path == "/api/extension/execute":
+                if data.get("approved") is not True:
+                    return self._error("Review the exact JavaScript and confirm execution first.", 403)
+                source = data.get("source", "")
+                if not isinstance(source, str) or not source.strip() or len(source) > 24000:
+                    return self._error("JavaScript must be 1–24,000 characters.")
+                with EXTENSION_LOCK:
+                    context = dict(EXTENSION_CONTEXT) if EXTENSION_CONTEXT else None
+                if not context:
+                    return self._error("Attach a Chrome tab with the VibeSec Companion extension first.", 409)
+                tab_id = context.get("tab_id")
+                if not isinstance(tab_id, int) or isinstance(tab_id, bool) or tab_id < 0:
+                    return self._error("The attached tab has no valid Chrome tab ID. Re-attach it.", 409)
+                origin = SCOPE.require(str(context.get("url", "")))
+                if origin != context.get("origin"):
+                    return self._error("The attached tab no longer matches its authorized origin.", 403)
+                import time
+                global EXTENSION_COMMAND
+                with EXTENSION_COMMAND_LOCK:
+                    if EXTENSION_COMMAND and EXTENSION_COMMAND.get("status") in {"pending", "running"}:
+                        if time.time() - EXTENSION_COMMAND.get("created_at", 0) < 50:
+                            return self._error("Another Chrome JavaScript command is still active. Wait for it to finish.", 409)
+                    command_id = secrets.token_urlsafe(18)
+                    EXTENSION_COMMAND = {
+                        "id": command_id,
+                        "source": source,
+                        "tab_id": tab_id,
+                        "origin": origin,
+                        "status": "pending",
+                        "created_at": time.time(),
+                        "expires_at": time.time() + 30,
+                        "result": None,
+                        "error": "",
+                    }
+                EVENTS("extension", "Queued user-approved JavaScript for the attached Chrome tab.", origin=origin, command_id=command_id)
+                return self._json({"id": command_id, "status": "pending", "origin": origin})
+            if path == "/api/extension/command/result":
+                command_id = str(data.get("id", ""))
+                tab_id = data.get("tab_id")
+                with EXTENSION_COMMAND_LOCK:
+                    command = EXTENSION_COMMAND
+                    if not command or not command_id or not hmac.compare_digest(str(command.get("id", "")), command_id):
+                        return self._error("Chrome JavaScript command was not found.", 404)
+                    if tab_id != command.get("tab_id") or command.get("status") != "running":
+                        return self._error("Chrome JavaScript command does not match the attached tab or is no longer running.", 403)
+                    page_url = str(data.get("url", ""))
+                    try:
+                        result_origin = SCOPE.require(page_url)
+                    except ScopeError:
+                        return self._error("The Chrome tab left the authorized scope; its result was discarded.", 403)
+                    if result_origin != command.get("origin"):
+                        return self._error("The Chrome tab changed origin; its result was discarded.", 403)
+                    raw_result = data.get("result")
+                    try:
+                        encoded_result = json.dumps(raw_result, ensure_ascii=False, default=str)
+                    except (TypeError, ValueError):
+                        encoded_result = json.dumps(str(raw_result), ensure_ascii=False)
+                    if len(encoded_result) > 8000:
+                        raw_result = {"truncated": True, "preview": encoded_result[:7800]}
+                    command["status"] = "completed" if data.get("ok") is True else "failed"
+                    command["result"] = raw_result if data.get("ok") is True else None
+                    command["error"] = str(data.get("error", ""))[:4000] if data.get("ok") is not True else ""
+                    command["finished_at"] = __import__("time").time()
+                EVENTS("extension", "Chrome JavaScript execution returned.", origin=command["origin"], success=command["status"] == "completed", command_id=command_id)
+                return self._json({"status": command["status"]})
             if path == "/api/extension/attach":
                 page = data.get("page", {})
                 if not isinstance(page, dict):
@@ -354,6 +454,8 @@ class V33Handler(BaseHTTPRequestHandler):
                     "title": str(page.get("title", ""))[:300],
                     "headings": [str(x)[:180] for x in page.get("headings", [])[:20]],
                     "form_count": max(0, min(int(page.get("form_count", 0)), 500)),
+                    "tab_id": data.get("tab_id") if isinstance(data.get("tab_id"), int) and not isinstance(data.get("tab_id"), bool) else None,
+                    "window_id": data.get("window_id") if isinstance(data.get("window_id"), int) and not isinstance(data.get("window_id"), bool) else None,
                     "attached_at": __import__("time").strftime("%Y-%m-%d %H:%M:%S"),
                 }
                 global EXTENSION_CONTEXT

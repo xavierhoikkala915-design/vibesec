@@ -99,15 +99,16 @@ header{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-c
     <section class="card">
       <div class="cardHead"><span>⌨️ JavaScript Lab</span><span class="tag">Explicit approval required</span></div>
       <div class="cardBody">
-        <div class="callout">Scripts run inside the currently scoped Playwright page. Review the complete script before execution. The tool does not run code automatically or from AI output.</div>
-        <textarea id="jsSource" spellcheck="false" style="margin-top:9px;min-height:150px">() => ({
+        <div class="callout">Choose which browser receives your script. The Playwright runner uses VibeSec's isolated browser. The Chrome Companion runner executes in the attached Chrome tab's MAIN page context after your confirmation.</div>
+        <textarea id="jsSource" spellcheck="false" style="margin-top:9px;min-height:150px">(() => ({
   title: document.title,
   url: location.href,
   headings: Array.from(document.querySelectorAll('h1,h2,h3')).map(el => (el.innerText || '').trim()).slice(0, 20),
   formCount: document.forms.length,
   inputCount: document.querySelectorAll('input, textarea, select').length
-})</textarea>
-        <div class="row wrap" style="margin-top:8px"><button class="primary" onclick="runJavaScript()">Review & run JavaScript</button><button onclick="copySnippet()">Copy snippet</button><span class="muted tiny">Max 24,000 characters</span></div>
+}))()</textarea>
+        <div class="row wrap" style="margin-top:8px"><button class="primary" onclick="runJavaScript()">Run in isolated Chromium</button><button onclick="runJavaScriptInChrome()">Run in attached Chrome tab</button><button onclick="copySnippet()">Copy snippet</button><span class="muted tiny">Max 24,000 characters</span></div>
+        <div class="muted tiny" style="margin-top:6px">For Chrome: load the VibeSec Companion extension, save the pairing token, attach the target tab, and keep its side panel open. Scripts can read or change that page.</div>
         <div class="callout" style="margin-top:9px">Saved snippets stay in the local v3.3 database. Do not store API keys, passwords, session tokens, or other secrets in snippets.</div>
         <div class="grid2" style="margin-top:8px">
           <div class="field"><label>Snippet name</label><input id="snippetName" placeholder="Page structure summary"></div>
@@ -370,12 +371,39 @@ async function runBrowserAction() {
 async function runJavaScript() {
   const source = document.getElementById("jsSource").value;
   if (!source.trim()) return alert("Enter a JavaScript function or expression.");
-  if (!confirm("Run this exact JavaScript in the currently scoped browser page?\n\nReview the full script before continuing. This may change page state.")) return;
+  if (!confirm("Run this exact JavaScript in the currently scoped Playwright page?\n\nReview the full script before continuing. This may change page state.")) return;
   try {
     const result = await api("/api/browser/js", {source: source, approved: true});
     showResult("jsOutput", result.result);
     await refreshEvents();
   } catch (error) { showResult("jsOutput", error.message); }
+}
+async function runJavaScriptInChrome() {
+  const source = document.getElementById("jsSource").value;
+  if (!source.trim()) return alert("Enter JavaScript first.");
+  if (!confirm("Run this exact script in the attached real Chrome tab?\n\nIt executes in the page's MAIN JavaScript context and may read or change page state. Only continue on a target you are authorized to test. Review the entire script before approving.")) return;
+  try {
+    const queued = await api("/api/extension/execute", {source: source, approved: true});
+    showResult("jsOutput", {status: "queued", target: queued.origin, message: "Waiting for the VibeSec Companion side panel to execute the approved script."});
+    const started = Date.now();
+    while (Date.now() - started < 45000) {
+      await new Promise(resolve => setTimeout(resolve, 650));
+      const statusResult = await api("/api/extension/command/status?id=" + encodeURIComponent(queued.id));
+      if (statusResult.status === "completed") {
+        showResult("jsOutput", {target: queued.origin, result: statusResult.result});
+        await refreshEvents();
+        return;
+      }
+      if (["failed", "expired", "missing"].includes(statusResult.status)) {
+        showResult("jsOutput", {status: statusResult.status, error: statusResult.error || "The extension could not complete the command."});
+        await refreshEvents();
+        return;
+      }
+    }
+    showResult("jsOutput", "Timed out waiting for the Companion. Make sure its side panel is open and the target tab is still attached. The script was not automatically re-sent.");
+  } catch (error) {
+    showResult("jsOutput", error.message);
+  }
 }
 async function copySnippet() {
   try { await navigator.clipboard.writeText(document.getElementById("jsSource").value); status("jsOutput", "Snippet copied."); }

@@ -69,17 +69,19 @@ Start the stable v3.2 app separately on port 8888, configure your provider keys 
 
 These files are outside the repository and should never be committed. Browser contexts are temporary and close when you stop the session.
 
-## Chrome extension starter
+## Chrome extension companion
 
-1. Open chrome://extensions.
+1. Open `chrome://extensions`.
 2. Enable Developer mode.
-3. Select Load unpacked and choose v3_3_dev/extension.
-4. Open VibeSec Browser Lab and copy the local pairing token from the HUD/extension panel.
-5. Paste the token into the extension side panel.
-6. Click Inspect this tab on a tab whose exact origin is already in VibeSec scope.
+3. Select **Load unpacked** and choose the repository's `v3_3_dev/extension` folder.
+4. Open VibeSec Browser Lab and copy the local pairing token using the extension pairing control.
+5. Click the VibeSec Companion toolbar icon to open its side panel, then paste and save the token.
+6. Add the target's exact origin to Scope Manager and confirm that you are authorized to test it.
+7. Open the target tab, click **Attach / inspect this tab** in the Companion, and leave the side panel open.
+8. Return to VibeSec JavaScript Lab and choose **Run in attached Chrome tab**. VibeSec asks for confirmation before every script; the Companion returns the result to the Lab.
 
-The extension only obtains access after the user invokes it. It collects page title, URL, headings, and form counts; it does not harvest form values, cookies, passwords, or page storage.
+The extension uses Manifest V3 `activeTab` and `scripting` permissions rather than blanket access to every website. It captures only a small page summary during attachment. Approved JavaScript is executed in the attached tab's MAIN page context, so it can inspect or change that page. Only use it on targets you are authorized to assess, inspect scripts before approving them, and never paste secrets into page output. The extension must remain open to receive a queued command.
 
 ## Current limitations
 
-This is a development preview, not the finished v3.3 release. The complete drag-and-drop workflow editor, recorder/replay, persistent findings database, specialist AI agents, ZAP integration, and full Chrome extension control are still planned. Do not use it as a substitute for a full professional assessment platform.
+This is a development preview, not the finished v3.3 release. The complete drag-and-drop workflow editor, recorder/replay, specialist AI agents, ZAP integration, and advanced extension controls are still planned. Do not use it as a substitute for a full professional assessment platform.
