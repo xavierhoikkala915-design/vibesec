@@ -45,6 +45,15 @@ class Store:
                 result_json TEXT NOT NULL,
                 created_at TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS snippets (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                description TEXT NOT NULL,
+                language TEXT NOT NULL,
+                source TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
             """)
             conn.commit()
 
@@ -130,3 +139,45 @@ class Store:
         with self._connect() as conn:
             rows = conn.execute("SELECT * FROM workflow_history ORDER BY created_at DESC LIMIT ?", (max(1, min(limit, 200)),))
             return [dict(row) for row in rows]
+
+    def snippets(self, limit: int = 100) -> list[dict]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT id,name,description,language,source,created_at,updated_at FROM snippets ORDER BY updated_at DESC LIMIT ?",
+                (max(1, min(limit, 200)),),
+            )
+            return [dict(row) for row in rows]
+
+    def add_snippet(self, name: str, source: str, description: str = "", language: str = "javascript") -> dict:
+        name = str(name).strip()[:100]
+        source = str(source)
+        language = str(language).lower().strip()
+        if not name:
+            raise ValueError("Snippet name is required.")
+        if not source.strip() or len(source) > 24000:
+            raise ValueError("Snippet source must contain 1–24,000 characters.")
+        if language != "javascript":
+            raise ValueError("Only JavaScript snippets are supported in this preview.")
+        now = self._now()
+        row = {
+            "id": uuid.uuid4().hex,
+            "name": name,
+            "description": str(description)[:500],
+            "language": language,
+            "source": source,
+            "created_at": now,
+            "updated_at": now,
+        }
+        with self._connect() as conn:
+            conn.execute(
+                "INSERT INTO snippets (id,name,description,language,source,created_at,updated_at) VALUES (?,?,?,?,?,?,?)",
+                (row["id"], row["name"], row["description"], row["language"], row["source"], now, now),
+            )
+            conn.commit()
+        return row
+
+    def delete_snippet(self, snippet_id: str) -> bool:
+        with self._connect() as conn:
+            cursor = conn.execute("DELETE FROM snippets WHERE id = ?", (str(snippet_id)[:64],))
+            conn.commit()
+            return cursor.rowcount > 0
