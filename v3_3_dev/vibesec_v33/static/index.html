@@ -51,6 +51,14 @@ header{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-c
           <button class="green" onclick="launchBrowser()">Launch Chromium</button>
           <button class="danger" onclick="stopBrowser()">Stop browser</button>
         </div>
+        <div class="row wrap" style="margin-top:8px;align-items:center">
+          <label for="browserTabSelect" class="muted tiny">Browser tabs</label>
+          <select id="browserTabSelect" onchange="switchBrowserTab(this.value)" style="min-width:220px;max-width:480px;width:auto"><option value="">No tabs yet</option></select>
+          <button onclick="newBrowserTab()">＋ New tab</button>
+          <button onclick="closeBrowserTab()" class="danger">Close active tab</button>
+          <button onclick="refreshBrowserTabs()" class="ghost small">Refresh tabs</button>
+          <span id="browserTabsStatus" class="muted tiny">No browser session.</span>
+        </div>
         <div class="row wrap" style="margin-top:8px">
           <button class="primary" onclick="navigateBrowser()">Navigate</button>
           <button onclick="inspectBrowser()">Inspect DOM</button>
@@ -290,10 +298,64 @@ async function removeScope(origin) {
   try { await api("/api/scope/remove", {origin: origin}); await refreshScope(); }
   catch (error) { alert(error.message); }
 }
+let browserTabsCache = [];
+async function refreshBrowserTabs() {
+  const select = document.getElementById("browserTabSelect");
+  try {
+    const result = await api("/api/browser/tabs");
+    browserTabsCache = Array.isArray(result.tabs) ? result.tabs : [];
+    select.replaceChildren();
+    browserTabsCache.forEach(function(tab) {
+      const option = document.createElement("option");
+      option.value = tab.id;
+      option.textContent = (tab.active ? "● " : "") + (tab.title || "(New tab)") + " — " + (tab.url || "about:blank");
+      select.appendChild(option);
+    });
+    if (result.active_tab_id) select.value = result.active_tab_id;
+    if (!browserTabsCache.length) {
+      const option = document.createElement("option");
+      option.value = "";
+      option.textContent = "No tabs open";
+      select.appendChild(option);
+    }
+    const active = browserTabsCache.find(function(tab) { return tab.active; });
+    status("browserTabsStatus", browserTabsCache.length + (browserTabsCache.length === 1 ? " tab open" : " tabs open"));
+    status("pageInfo", active && active.url !== "about:blank" ? (active.title + " · " + active.url) : (active ? "New blank tab." : "No active page."));
+  } catch (error) {
+    browserTabsCache = [];
+    status("browserTabsStatus", "Tab list unavailable: " + error.message);
+  }
+}
+async function newBrowserTab() {
+  try {
+    await api("/api/browser/tabs/new", {});
+    await refreshBrowserTabs();
+    await refreshEvents();
+  } catch (error) { alert(error.message); }
+}
+async function switchBrowserTab(tabId) {
+  if (!tabId) return;
+  try {
+    await api("/api/browser/tabs/activate", {tab_id: tabId});
+    await refreshBrowserTabs();
+    await refreshEvents();
+  } catch (error) { alert(error.message); await refreshBrowserTabs(); }
+}
+async function closeBrowserTab() {
+  const tabId = document.getElementById("browserTabSelect").value;
+  if (!tabId) return alert("Choose an open tab first.");
+  if (!confirm("Close the selected isolated-browser tab?")) return;
+  try {
+    await api("/api/browser/tabs/close", {tab_id: tabId});
+    await refreshBrowserTabs();
+    await refreshEvents();
+  } catch (error) { alert(error.message); }
+}
 async function launchBrowser() {
   try {
     const result = await api("/api/browser/launch", {});
     status("browserStatus", result.launched ? "Chromium active" : "Not launched");
+    await refreshBrowserTabs();
     await refreshEvents();
   } catch (error) { alert(error.message); }
 }
@@ -302,9 +364,10 @@ async function navigateBrowser() {
   if (!url) return alert("Enter an exact in-scope URL.");
   if (!confirm("Navigate the isolated browser to this approved target?\n\n" + url)) return;
   try {
-    const result = await api("/api/browser/navigate", {url: url, approved: true});
+    const result = await api("/api/browser/navigate", {url: url, approved: true, tab_id: document.getElementById("browserTabSelect").value || null});
     status("pageInfo", result.title + " · " + result.url);
     status("browserStatus", "Chromium active");
+    await refreshBrowserTabs();
     await inspectBrowser();
     await refreshEvents();
   } catch (error) { alert(error.message); }
@@ -846,6 +909,7 @@ async function refreshAll() {
   polling = true;
   try {
     await refreshHealth();
+    await refreshBrowserTabs();
     await refreshEvents();
     await refreshWorkflowHistory();
     await refreshExtensionContext();
