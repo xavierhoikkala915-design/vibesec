@@ -37,7 +37,7 @@ jobs:
 
       - name: Compile Python modules
         working-directory: v3_3_dev
-        run: python -m compileall -q vibesec_v33 tests
+        run: python -m compileall -q vibesec_v33 tests demo_lab.py
 
       - name: Run unit tests
         working-directory: v3_3_dev
