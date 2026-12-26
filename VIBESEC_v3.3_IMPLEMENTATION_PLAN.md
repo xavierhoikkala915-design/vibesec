@@ -30,7 +30,7 @@ VibeSec v3.3 grows the existing local-first AI coding and authorized security-te
 - Inspect and run researcher-written JavaScript in the currently scoped page.
 - Preview and explicit confirmation before execution.
 - Script size limits, no automatic execution, and visible result/error capture.
-- Reusable snippet library is a follow-up milestone.
+- Persistent local snippet library with save/load/delete; snippets are never run merely by loading them.
 
 ### Automation Engine
 - Visual workflow editor plus JSON/script-oriented advanced mode.
@@ -72,16 +72,17 @@ Implemented in this first slice:
 - Isolated Playwright Chromium session with a dedicated worker thread.
 - Browser navigation, click, fill, safe page summary, screenshot, console/network event collection.
 - Explicitly confirmed JavaScript execution in the scoped page.
-- Bounded, review-first workflow runner.
+- Bounded, review-first workflow runner with a basic visual step builder, advanced JSON editor, pause/resume/stop, and local history.
+- Local projects/findings store, passive header review, and Markdown/JSON/HTML report export.
 - Mini HUD 3.0 shell with all eight modes, activity timeline, optional voice, notifications, and detachable window.
 - AI bridge to the existing v3.2 local `/chat` endpoint.
 - Chrome extension starter using user-invoked `activeTab` permissions.
 - Setup script and unit tests.
 
 Not yet complete:
-- Full visual drag-and-drop workflow canvas and workflow recorder.
+- Full drag-and-drop workflow canvas and workflow recorder/replay (the preview already has a basic add/reorder/remove builder plus JSON editor).
 - Full Chrome extension command/control pairing and live tab interaction.
-- Persistent database-backed project, findings, and evidence management.
+- Full evidence manager and attachment browser; projects, findings, snippets, and workflow history already have a separate local v3.3 database in the preview.
 - Specialist-agent orchestration and finding verification.
 - OWASP ZAP connector and full security assessment catalog.
 - Unified navigation inside the original v3.2 main UI.
