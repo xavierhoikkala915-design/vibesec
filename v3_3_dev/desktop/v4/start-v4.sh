@@ -24,5 +24,9 @@ export PYTHONFAULTHANDLER=1
 export PYTHONWARNINGS=default
 export PYTHONPATH="$DESKTOP_DIR"
 
+# Chromebook's Linux desktop needs Qt's X11 backend for the app window.
+# libxcb-cursor0 must be installed (the user has installed it).
+export QT_QPA_PLATFORM=xcb
+
 cd "$V3_ROOT"
 exec "$PYTHON" -X dev "$HERE/launcher.py" "$@"
