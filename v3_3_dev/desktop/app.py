@@ -15,6 +15,11 @@ from PySide6.QtWidgets import (
     QMainWindow, QMessageBox, QPushButton, QPlainTextEdit, QStackedWidget,
     QVBoxLayout, QWidget, QListWidget, QListWidgetItem,
 )
+from workspaces import (
+    AIStudioPage, AutomationCenterPage, ChromeCompanionPage, FindingsPage,
+    JavaScriptLabPage, ProjectsPage, ReportsPage, SecurityAnalyzerPage,
+    SettingsPage, TerminalWorkspacePage,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 APP_URL = "http://127.0.0.1:8890"
@@ -537,25 +542,25 @@ class MainWindow(QMainWindow):
         dash_layout.addStretch(1)
         self.stack.addWidget(dashboard)
 
-        for name in ["AI Studio", "Browser Lab", "Chrome Companion", "JavaScript Lab",
-                     "Automation Center", "Security Analyzer", "Projects", "Findings",
-                     "Reports", "Terminal & Workspace", "Settings"]:
-            if name == "Browser Lab":
-                page = BrowserLabPage()
-                self.browser_lab_page = page
-                self.stack.addWidget(page)
-                continue
-            page = QWidget()
-            layout = QVBoxLayout(page)
-            title = QLabel(name)
-            title.setObjectName("sectionTitle")
-            note = QLabel("This workspace is in the v3.4 integration queue. Existing v3.2/v3.3 tools remain available in the current VibeSec interface.")
-            note.setObjectName("muted")
-            note.setWordWrap(True)
-            layout.addWidget(title)
-            layout.addWidget(note)
-            layout.addStretch(1)
+        self.workspace_pages = {}
+        page_definitions = [
+            ("AI Studio", AIStudioPage),
+            ("Browser Lab", BrowserLabPage),
+            ("Chrome Companion", ChromeCompanionPage),
+            ("JavaScript Lab", JavaScriptLabPage),
+            ("Automation Center", AutomationCenterPage),
+            ("Security Analyzer", SecurityAnalyzerPage),
+            ("Projects", ProjectsPage),
+            ("Findings", FindingsPage),
+            ("Reports", ReportsPage),
+            ("Terminal & Workspace", TerminalWorkspacePage),
+            ("Settings", SettingsPage),
+        ]
+        for name, page_class in page_definitions:
+            page = page_class()
+            self.workspace_pages[name] = page
             self.stack.addWidget(page)
+        self.browser_lab_page = self.workspace_pages["Browser Lab"]
 
         self.nav.currentRowChanged.connect(self.change_page)
         content_layout.addWidget(self.stack, 1)
@@ -604,7 +609,22 @@ class MainWindow(QMainWindow):
         item = self.nav.item(index)
         if item:
             self.page_title.setText(item.text())
-            self.page_subtitle.setText("VibeSec Desktop workspace")
+            self.page_subtitle.setText("Connected VibeSec workspace")
+            page = self.workspace_pages.get(item.text())
+            if page is not None:
+                refreshers = {
+                    "Browser Lab": ("refresh_tabs",),
+                    "Chrome Companion": ("refresh_status",),
+                    "JavaScript Lab": ("load_snippets",),
+                    "Automation Center": ("refresh_history",),
+                    "Projects": ("refresh_scope", "refresh_projects"),
+                    "Findings": ("refresh", "load_projects"),
+                    "Settings": ("refresh_connection",),
+                }
+                for method_name in refreshers.get(item.text(), ()):
+                    method = getattr(page, method_name, None)
+                    if callable(method):
+                        method()
 
     def append_log(self, message: str) -> None:
         self.log.appendPlainText(message)
