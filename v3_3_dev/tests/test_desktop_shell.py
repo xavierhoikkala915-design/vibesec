@@ -5,6 +5,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DESKTOP_APP = ROOT / "desktop" / "app.py"
+BROWSER = ROOT / "vibesec_v33" / "browser.py"
+SERVER = ROOT / "vibesec_v33" / "server.py"
+BROWSER_UI = ROOT / "vibesec_v33" / "static" / "index.html"
 
 
 class DesktopShellStaticTests(unittest.TestCase):
@@ -23,6 +26,26 @@ class DesktopShellStaticTests(unittest.TestCase):
         source = DESKTOP_APP.read_text(encoding="utf-8")
         self.assertIn('env.insert("VIBESEC_V33_HOST", "127.0.0.1")', source)
         self.assertIn('env.insert("VIBESEC_V33_PORT", "8890")', source)
+
+    def test_desktop_health_check_uses_local_pairing_token(self):
+        source = DESKTOP_APP.read_text(encoding="utf-8")
+        self.assertIn('"X-VibeSec-Token"', source)
+        self.assertIn('"local.token"', source)
+        self.assertIn('_request_json(HEALTH_URL)', source)
+
+    def test_browser_lab_exposes_tab_management(self):
+        browser = BROWSER.read_text(encoding="utf-8")
+        server = SERVER.read_text(encoding="utf-8")
+        ui = BROWSER_UI.read_text(encoding="utf-8")
+        for method in ("_do_tabs", "_do_new_tab", "_do_switch_tab", "_do_close_tab"):
+            self.assertIn(method, browser)
+        for endpoint in ("/api/browser/tabs", "/api/browser/tabs/new", "/api/browser/tabs/activate", "/api/browser/tabs/close"):
+            self.assertIn(endpoint, server)
+            self.assertIn(endpoint, ui)
+
+    def test_browser_tab_switch_brings_page_to_front(self):
+        source = BROWSER.read_text(encoding="utf-8")
+        self.assertIn("page.bring_to_front()", source)
 
 
 if __name__ == "__main__":
