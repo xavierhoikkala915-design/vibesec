@@ -573,6 +573,15 @@ class BackendSupervisor(QObject):
             self.last_error = detail
             self.state_changed.emit("Failed", detail)
 
+    def restart(self) -> None:
+        if self.is_managed_running():
+            self.output.emit("Restart requested. Stopping VibeSec gracefully before relaunch...")
+            self.stop()
+            if self.is_managed_running():
+                self.output.emit("Restart cancelled because the backend did not finish stopping.")
+                return
+        QTimer.singleShot(250, self.start)
+
     def is_managed_running(self) -> bool:
         return bool(self.process and self.process.state() != QProcess.ProcessState.NotRunning)
 
@@ -660,9 +669,12 @@ class MainWindow(QMainWindow):
         self.start_button = QPushButton("▶  Start VibeSec")
         self.start_button.setObjectName("primaryButton")
         self.start_button.clicked.connect(self.supervisor.start)
+        self.restart_button = QPushButton("↻  Restart")
+        self.restart_button.clicked.connect(self.supervisor.restart)
         self.stop_button = QPushButton("■  Stop")
         self.stop_button.clicked.connect(self.supervisor.stop)
         top.addWidget(self.start_button)
+        top.addWidget(self.restart_button)
         top.addWidget(self.stop_button)
         content_layout.addLayout(top)
 
