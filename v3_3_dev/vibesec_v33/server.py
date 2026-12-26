@@ -79,6 +79,17 @@ class LocalServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
 
+    def handle_error(self, request, client_address):
+        # Browsers and desktop clients can close a local request while a response
+        # is being written (for example, when a page changes during AI startup).
+        # Treat only those expected disconnects as normal; preserve tracebacks for
+        # all other server errors.
+        import sys
+        error = sys.exc_info()[1]
+        if isinstance(error, (BrokenPipeError, ConnectionResetError)):
+            return
+        super().handle_error(request, client_address)
+
 
 class V33Handler(BaseHTTPRequestHandler):
     server_version = "VibeSecV33Preview/3.3-dev"
