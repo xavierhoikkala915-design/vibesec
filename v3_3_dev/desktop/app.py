@@ -11,9 +11,9 @@ from pathlib import Path
 from PySide6.QtCore import QProcess, QTimer, Qt, Signal, QObject
 from PySide6.QtGui import QAction, QFont
 from PySide6.QtWidgets import (
-    QApplication, QFrame, QHBoxLayout, QLabel, QMainWindow, QMessageBox,
-    QPushButton, QPlainTextEdit, QSizePolicy, QStackedWidget, QVBoxLayout,
-    QWidget, QListWidget, QListWidgetItem,
+    QApplication, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit,
+    QMainWindow, QMessageBox, QPushButton, QPlainTextEdit, QStackedWidget,
+    QVBoxLayout, QWidget, QListWidget, QListWidgetItem,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -67,12 +67,226 @@ def _post_json(url: str, payload: dict, timeout: float = 2.0) -> dict:
             value = json.loads(response.read(64_000).decode("utf-8"))
     except urllib.error.HTTPError as exc:
         detail = exc.read(4000).decode("utf-8", errors="replace")
-        raise RuntimeError(f"VibeSec shutdown endpoint returned HTTP {exc.code}: {detail}") from exc
+        raise RuntimeError(f"VibeSec API returned HTTP {exc.code}: {detail}") from exc
     except (urllib.error.URLError, TimeoutError, ValueError, OSError) as exc:
         raise RuntimeError(f"Could not contact the VibeSec shutdown endpoint: {exc}") from exc
     if not isinstance(value, dict):
         raise RuntimeError("VibeSec returned an invalid shutdown response.")
     return value
+
+
+class BrowserLabPage(QWidget):
+    """Native desktop controls for the existing isolated Playwright Browser Lab."""
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        root = QVBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(14)
+
+        intro = QLabel("Control the isolated Chromium session managed by VibeSec. These tabs are separate from your regular Chrome windows.")
+        intro.setObjectName("muted")
+        intro.setWordWrap(True)
+        root.addWidget(intro)
+
+        toolbar = QHBoxLayout()
+        self.launch_button = QPushButton("Launch Chromium")
+        self.launch_button.setObjectName("primaryButton")
+        self.launch_button.clicked.connect(self.launch_browser)
+        self.new_button = QPushButton("+ New Tab")
+        self.new_button.clicked.connect(self.new_tab)
+        self.refresh_button = QPushButton("Refresh Tabs")
+        self.refresh_button.clicked.connect(self.refresh_tabs)
+        self.stop_button = QPushButton("Stop Browser")
+        self.stop_button.clicked.connect(self.stop_browser)
+        toolbar.addWidget(self.launch_button)
+        toolbar.addWidget(self.new_button)
+        toolbar.addWidget(self.refresh_button)
+        toolbar.addStretch(1)
+        toolbar.addWidget(self.stop_button)
+        root.addLayout(toolbar)
+
+        tabs_row = QHBoxLayout()
+        tabs_label = QLabel("OPEN TABS")
+        tabs_label.setObjectName("cardTitle")
+        self.tab_select = QComboBox()
+        self.tab_select.setMinimumWidth(280)
+        self.tab_select.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.tab_select.setMinimumContentsLength(28)
+        self.tab_select.currentIndexChanged.connect(self.switch_selected_tab)
+        self.close_tab_button = QPushButton("Close Tab")
+        self.close_tab_button.clicked.connect(self.close_selected_tab)
+        tabs_row.addWidget(tabs_label)
+        tabs_row.addWidget(self.tab_select, 1)
+        tabs_row.addWidget(self.close_tab_button)
+        root.addLayout(tabs_row)
+
+        nav_label = QLabel("NAVIGATE ACTIVE TAB")
+        nav_label.setObjectName("cardTitle")
+        root.addWidget(nav_label)
+        navigate_row = QHBoxLayout()
+        self.url_input = QLineEdit()
+        self.url_input.setPlaceholderText("https://your-authorized-lab.example")
+        self.url_input.returnPressed.connect(self.navigate_active_tab)
+        self.navigate_button = QPushButton("Navigate")
+        self.navigate_button.setObjectName("primaryButton")
+        self.navigate_button.clicked.connect(self.navigate_active_tab)
+        navigate_row.addWidget(self.url_input, 1)
+        navigate_row.addWidget(self.navigate_button)
+        root.addLayout(navigate_row)
+
+        self.active_page = QLabel("No browser tab is active. Click Launch Chromium or + New Tab.")
+        self.active_page.setObjectName("muted")
+        self.active_page.setWordWrap(True)
+        root.addWidget(self.active_page)
+
+        self.status = QLabel("Browser Lab is stopped.")
+        self.status.setObjectName("muted")
+        root.addWidget(self.status)
+        root.addStretch(1)
+
+        self._refresh_timer = QTimer(self)
+        self._refresh_timer.timeout.connect(self.refresh_tabs)
+        self._refresh_timer.start(4000)
+
+    def _post(self, endpoint: str, payload: dict | None = None, timeout: float = 20.0) -> dict:
+        return _post_json(APP_URL + endpoint, payload or {}, timeout=timeout)
+
+    def _selected_tab_id(self) -> str:
+        value = self.tab_select.currentData()
+        return str(value) if value else ""
+
+    def _show_error(self, action: str, error: Exception) -> None:
+        detail = f"{action} failed: {error}"
+        self.status.setText(detail)
+        self.active_page.setText(detail)
+
+    def refresh_tabs(self) -> None:
+        result = _request_json(APP_URL + "/api/browser/tabs", timeout=2.5)
+        if result is None:
+            self.tab_select.blockSignals(True)
+            self.tab_select.clear()
+            self.tab_select.blockSignals(False)
+            self.status.setText("Backend offline or not responding. Start VibeSec first.")
+            self.active_page.setText("The Browser Lab connects to the local VibeSec backend at 127.0.0.1:8890.")
+            return
+
+        tabs = result.get("tabs", [])
+        active_id = str(result.get("active_tab_id") or "")
+        self.tab_select.blockSignals(True)
+        self.tab_select.clear()
+        for tab in tabs if isinstance(tabs, list) else []:
+            if not isinstance(tab, dict):
+                continue
+            tab_id = str(tab.get("id") or "")
+            title = str(tab.get("title") or "(New tab)")[:100]
+            url = str(tab.get("url") or "about:blank")[:180]
+            prefix = "● " if tab.get("active") else ""
+            self.tab_select.addItem(f"{prefix}{title} — {url}", tab_id)
+            if tab_id == active_id:
+                self.tab_select.setCurrentIndex(self.tab_select.count() - 1)
+        self.tab_select.blockSignals(False)
+        active = next((tab for tab in tabs if isinstance(tab, dict) and str(tab.get("id")) == active_id), None)
+        if active:
+            title = str(active.get("title") or "(New tab)")
+            url = str(active.get("url") or "about:blank")
+            self.active_page.setText(f"Active tab: {title}\n{url}")
+            if url.startswith(("http://", "https://")):
+                self.url_input.setText(url)
+            self.status.setText(f"{len(tabs)} tab(s) open · Active tab selected")
+        else:
+            self.active_page.setText("No browser tab is active. Click Launch Chromium or + New Tab.")
+            self.status.setText("Browser session ready · No tabs open")
+        self.close_tab_button.setEnabled(bool(active))
+        self.navigate_button.setEnabled(bool(active))
+
+    def launch_browser(self) -> None:
+        try:
+            result = self._post("/api/browser/launch", timeout=30.0)
+            self.status.setText("Isolated Chromium launched.")
+            self.refresh_tabs()
+        except Exception as exc:
+            self._show_error("Launch Chromium", exc)
+
+    def new_tab(self) -> None:
+        try:
+            self._post("/api/browser/tabs/new", timeout=30.0)
+            self.status.setText("New isolated-browser tab created.")
+            self.refresh_tabs()
+        except Exception as exc:
+            self._show_error("New Tab", exc)
+
+    def switch_selected_tab(self, index: int) -> None:
+        if index < 0:
+            return
+        tab_id = self._selected_tab_id()
+        if not tab_id:
+            return
+        try:
+            self._post("/api/browser/tabs/activate", {"tab_id": tab_id})
+            self.status.setText("Switched active Browser Lab tab.")
+            self.refresh_tabs()
+        except Exception as exc:
+            self._show_error("Switch tab", exc)
+
+    def close_selected_tab(self) -> None:
+        tab_id = self._selected_tab_id()
+        if not tab_id:
+            QMessageBox.information(self, "Browser Lab", "There is no active tab to close.")
+            return
+        answer = QMessageBox.question(
+            self, "Close Browser Tab", "Close the selected isolated-browser tab?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            self._post("/api/browser/tabs/close", {"tab_id": tab_id})
+            self.status.setText("Browser tab closed.")
+            self.refresh_tabs()
+        except Exception as exc:
+            self._show_error("Close tab", exc)
+
+    def navigate_active_tab(self) -> None:
+        url = self.url_input.text().strip()
+        if not url:
+            QMessageBox.information(self, "Browser Lab", "Enter a URL first.")
+            return
+        tab_id = self._selected_tab_id()
+        if not tab_id:
+            QMessageBox.information(self, "Browser Lab", "Launch Chromium or create a tab first.")
+            return
+        answer = QMessageBox.question(
+            self, "Confirm Navigation",
+            f"Navigate the selected tab to this URL?\n\n{url}\n\nThe backend will only allow an origin already authorized in Scope Manager.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            self._post("/api/browser/navigate", {"url": url, "tab_id": tab_id, "approved": True}, timeout=35.0)
+            self.status.setText("Navigation completed.")
+            self.refresh_tabs()
+        except Exception as exc:
+            self._show_error("Navigate", exc)
+
+    def stop_browser(self) -> None:
+        answer = QMessageBox.question(
+            self, "Stop Browser Lab",
+            "Close the isolated Chromium session and all its temporary tabs?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            self._post("/api/browser/stop", timeout=20.0)
+            self.refresh_tabs()
+            self.status.setText("Isolated Chromium session stopped.")
+        except Exception as exc:
+            self._show_error("Stop Browser Lab", exc)
 
 
 class BackendSupervisor(QObject):
@@ -314,7 +528,7 @@ class MainWindow(QMainWindow):
         dash_layout.addWidget(description)
         actions = QHBoxLayout()
         open_button = QPushButton("Open Browser Lab")
-        open_button.clicked.connect(lambda: webbrowser.open(APP_URL))
+        open_button.clicked.connect(lambda: self.nav.setCurrentRow(2))
         actions.addWidget(open_button)
         actions.addStretch(1)
         dash_layout.addLayout(actions)
@@ -324,6 +538,11 @@ class MainWindow(QMainWindow):
         for name in ["AI Studio", "Browser Lab", "Chrome Companion", "JavaScript Lab",
                      "Automation Center", "Security Analyzer", "Projects", "Findings",
                      "Reports", "Terminal & Workspace", "Settings"]:
+            if name == "Browser Lab":
+                page = BrowserLabPage()
+                self.browser_lab_page = page
+                self.stack.addWidget(page)
+                continue
             page = QWidget()
             layout = QVBoxLayout(page)
             title = QLabel(name)
