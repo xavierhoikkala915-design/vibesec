@@ -15,7 +15,7 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QFileDialog, QFormLayout, QFrame,
     QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QPlainTextEdit,
-    QVBoxLayout, QWidget,
+    QScrollArea, QVBoxLayout, QWidget,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -261,8 +261,16 @@ class ChromeCompanionPage(WorkspacePage):
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
-        root = QVBoxLayout(self)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        body = QWidget()
+        root = QVBoxLayout(body)
         root.setSpacing(12)
+        scroll.setWidget(body)
+        outer.addWidget(scroll)
         root.addWidget(self.muted(
             "Manage the local VibeSec Browser Companion package and its connection to one real Chrome tab. "
             "Chrome controls extension installation and reload; Desktop verifies the package, opens the right folders, "
