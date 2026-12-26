@@ -4,7 +4,7 @@ import threading
 import time
 from typing import Any
 
-from .config import MAX_WORKFLOW_STEPS
+from .config import MAX_WORKFLOW_SECONDS, MAX_WORKFLOW_STEPS
 from .scope import ScopeManager
 
 
@@ -91,6 +91,10 @@ class WorkflowRunner:
         started = time.time()
         try:
             for index, step in enumerate(checked, 1):
+                if time.time() - started > MAX_WORKFLOW_SECONDS:
+                    self.emit("workflow", "Workflow reached the 5-minute runtime limit.")
+                    self._stop.set()
+                    break
                 while not self._pause.wait(0.1):
                     if self._stop.is_set():
                         break
@@ -103,7 +107,9 @@ class WorkflowRunner:
                 elif kind in {"click", "fill"}:
                     result = self.browser.call("action", kind, step["selector"], step.get("value", ""))
                 elif kind == "wait":
-                    time.sleep(step["milliseconds"] / 1000)
+                    interrupted = self._stop.wait(step["milliseconds"] / 1000)
+                    if interrupted:
+                        break
                     result = {"waited_ms": step["milliseconds"]}
                 elif kind == "inspect":
                     result = self.browser.call("inspect")
