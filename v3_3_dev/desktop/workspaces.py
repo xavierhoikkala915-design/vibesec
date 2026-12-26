@@ -419,7 +419,7 @@ class ChromeCompanionPage(WorkspacePage):
             )
             self.disconnect_button.setEnabled(False)
             return
-        self.status.setText("Attached · Chrome Companion has connected a real Chrome tab.")
+        self.status.setText("Attached · This is a tab in your actual Google Chrome, not the VibeSec Built-in Browser.")
         self.attached.setPlainText(
             f"Title: {page.get('title', '')}\n"
             f"URL: {page.get('url', '')}\n"
@@ -456,12 +456,12 @@ class JavaScriptLabPage(WorkspacePage):
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         root = QVBoxLayout(self)
-        root.addWidget(self.muted("Review scripts before execution. Isolated Chromium and attached real Chrome are separate targets. All execution requires an explicit confirmation, and the backend enforces Scope Manager for the attached origin."))
+        root.addWidget(self.muted("Choose the execution target deliberately: (1) VibeSec Built-in Browser, a separate app-managed Chromium session, or (2) your actual Google Chrome tab attached through the Companion extension. The two browsers have separate tabs, profiles, cookies, and controls. Every run requires confirmation and backend scope enforcement."))
         controls = QHBoxLayout()
-        self.run_isolated = QPushButton("Run in isolated Chromium")
+        self.run_isolated = QPushButton("Run in Built-in Browser")
         self.run_isolated.setObjectName("primaryButton")
         self.run_isolated.clicked.connect(self.execute_isolated)
-        self.run_chrome = QPushButton("Run in attached Chrome")
+        self.run_chrome = QPushButton("Run in My Real Chrome")
         self.run_chrome.clicked.connect(self.execute_chrome)
         controls.addWidget(self.run_isolated)
         controls.addWidget(self.run_chrome)
@@ -505,7 +505,7 @@ class JavaScriptLabPage(WorkspacePage):
         if not source.strip():
             self.status.setText("Enter JavaScript first.")
             return
-        if not self.confirm(self, "Confirm JavaScript execution", "Run this exact script in the currently scoped isolated Chromium page?\n\nReview the code first. It may change the page state."):
+        if not self.confirm(self, "Confirm Built-in Browser JavaScript", "Run this exact script only in the selected VibeSec Built-in Browser tab?\n\nIt will not run in your regular Google Chrome. Review the code first; it may change the page state."):
             return
         self.run_isolated.setEnabled(False)
         self.status.setText("Executing in isolated Chromium...")
@@ -528,7 +528,7 @@ class JavaScriptLabPage(WorkspacePage):
         if not source.strip():
             self.status.setText("Enter JavaScript first.")
             return
-        if not self.confirm(self, "Confirm real Chrome execution", "Run this exact script in the attached real Chrome tab?\n\nIt runs in the page's MAIN JavaScript context and may read or change page state. Only continue on a target you are authorized to test."):
+        if not self.confirm(self, "Confirm Real Google Chrome JavaScript", "Run this exact script only in the tab attached from your actual Google Chrome using VibeSec Companion?\n\nIt runs in that Chrome page's MAIN JavaScript context and may read or change page state. It does not run in VibeSec’s Built-in Browser. Only continue on a target you are authorized to test."):
             return
         self.run_chrome.setEnabled(False)
         self.status.setText("Queueing approved JavaScript for Chrome Companion...")
