@@ -78,6 +78,10 @@ class VibeSecV4FoundationTests(unittest.TestCase):
         self.assertIn('api("/api/assistant"', source)
         self.assertIn("function switchWorkspaceTab", source)
         self.assertIn('id="settingsWorkspace"', source)
+        self.assertIn('id="toolboxWorkspace"', source)
+        self.assertIn('id="navToolbox"', source)
+        self.assertIn('["navToolbox","toolbox"]', source)
+        self.assertIn("function copyToolInstallGuide()", source)
         self.assertIn('id="mainLayout" style="display:none"', source)
         self.assertNotIn("#mainLayout{display:none}", source)
 

@@ -13,6 +13,7 @@ on:
     paths:
       - "v3_3_dev/**"
       - "VIBESEC_v3.4_*.md"
+      - "VIBESEC_v4.0_*.md"
       - ".github/workflows/v34-desktop-ci.yml"
 
 jobs:
