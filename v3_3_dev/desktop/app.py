@@ -1,0 +1,318 @@
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+import webbrowser
+from pathlib import Path
+
+from PySide6.QtCore import QProcess, QTimer, Qt, Signal, QObject
+from PySide6.QtGui import QAction, QFont
+from PySide6.QtWidgets import (
+    QApplication, QFrame, QHBoxLayout, QLabel, QMainWindow, QMessageBox,
+    QPushButton, QPlainTextEdit, QSizePolicy, QStackedWidget, QVBoxLayout,
+    QWidget, QListWidget, QListWidgetItem,
+)
+
+ROOT = Path(__file__).resolve().parents[1]
+APP_URL = "http://127.0.0.1:8890"
+HEALTH_URL = APP_URL + "/api/health"
+
+
+class BackendSupervisor(QObject):
+    output = Signal(str)
+    state_changed = Signal(str, str)
+
+    def __init__(self, parent: QObject | None = None):
+        super().__init__(parent)
+        self.process: QProcess | None = None
+        self.last_health = "Unknown"
+
+    def start(self) -> None:
+        if self.process and self.process.state() != QProcess.ProcessState.NotRunning:
+            self.output.emit("VibeSec backend is already running under this desktop session.")
+            return
+        python = ROOT / ".venv" / "bin" / "python"
+        if not python.is_file():
+            self.state_changed.emit("Error", "Run bash setup.sh in v3_3_dev first.")
+            return
+        process = QProcess(self)
+        process.setWorkingDirectory(str(ROOT))
+        env = process.processEnvironment()
+        env.insert("VIBESEC_V33_HOST", "127.0.0.1")
+        env.insert("VIBESEC_V33_PORT", "8890")
+        process.setProcessEnvironment(env)
+        process.setProgram(str(python))
+        process.setArguments(["-m", "vibesec_v33"])
+        process.readyReadStandardOutput.connect(lambda: self._read(process, False))
+        process.readyReadStandardError.connect(lambda: self._read(process, True))
+        process.started.connect(lambda: self.state_changed.emit("Starting", "Backend process started; waiting for health check."))
+        process.errorOccurred.connect(lambda error: self.state_changed.emit("Error", f"Backend process error: {error}"))
+        process.finished.connect(self._on_finished)
+        self.process = process
+        self.state_changed.emit("Starting", "Launching the existing v3.3 backend...")
+        process.start()
+
+    def _read(self, process: QProcess, is_error: bool) -> None:
+        data = process.readAllStandardError() if is_error else process.readAllStandardOutput()
+        text = bytes(data).decode("utf-8", errors="replace").strip()
+        if text:
+            self.output.emit(text)
+
+    def _on_finished(self, code: int, status: QProcess.ExitStatus) -> None:
+        self.state_changed.emit("Stopped", f"Backend exited (code {code}).")
+
+    def stop(self) -> None:
+        if not self.process or self.process.state() == QProcess.ProcessState.NotRunning:
+            self.state_changed.emit("Stopped", "Backend is not running under this desktop session.")
+            return
+        self.state_changed.emit("Stopping", "Sending a graceful stop request...")
+        self.process.terminate()
+        if not self.process.waitForFinished(3500):
+            self.output.emit("Backend did not stop in time; requesting process termination.")
+            self.process.kill()
+            self.process.waitForFinished(1500)
+        self.state_changed.emit("Stopped", "Backend stopped.")
+
+    def is_managed_running(self) -> bool:
+        return bool(self.process and self.process.state() != QProcess.ProcessState.NotRunning)
+
+
+class DashboardCard(QFrame):
+    def __init__(self, title: str, value: str = "Checking", detail: str = ""):
+        super().__init__()
+        self.setObjectName("dashboardCard")
+        layout = QVBoxLayout(self)
+        self.title = QLabel(title.upper())
+        self.title.setObjectName("cardTitle")
+        self.value = QLabel(value)
+        self.value.setObjectName("cardValue")
+        self.detail = QLabel(detail)
+        self.detail.setObjectName("muted")
+        self.detail.setWordWrap(True)
+        layout.addWidget(self.title)
+        layout.addWidget(self.value)
+        layout.addWidget(self.detail)
+
+    def update_value(self, value: str, detail: str = "") -> None:
+        self.value.setText(value)
+        self.detail.setText(detail)
+
+
+class MainWindow(QMainWindow):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("VibeSec AI Studio — Desktop")
+        self.resize(1180, 760)
+        self.supervisor = BackendSupervisor(self)
+        self.supervisor.output.connect(self.append_log)
+        self.supervisor.state_changed.connect(self.on_backend_state)
+        self._build_ui()
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.refresh_health)
+        self.timer.start(2500)
+        self.refresh_health()
+
+    def _build_ui(self) -> None:
+        root = QWidget()
+        outer = QHBoxLayout(root)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+
+        sidebar = QFrame()
+        sidebar.setObjectName("sidebar")
+        sidebar.setFixedWidth(220)
+        side = QVBoxLayout(sidebar)
+        brand = QLabel("VibeSec")
+        brand.setObjectName("brand")
+        sub = QLabel("AI SECURITY WORKSTATION")
+        sub.setObjectName("brandSub")
+        side.addWidget(brand)
+        side.addWidget(sub)
+        side.addSpacing(24)
+        self.nav = QListWidget()
+        self.nav.setObjectName("navigation")
+        sections = ["Dashboard", "AI Studio", "Browser Lab", "Chrome Companion",
+                    "JavaScript Lab", "Automation Center", "Security Analyzer",
+                    "Projects", "Findings", "Reports", "Terminal & Workspace", "Settings"]
+        for name in sections:
+            item = QListWidgetItem(name)
+            self.nav.addItem(item)
+        self.nav.setCurrentRow(0)
+        side.addWidget(self.nav, 1)
+        foot = QLabel("v3.4 DESKTOP · LINUX")
+        foot.setObjectName("muted")
+        side.addWidget(foot)
+
+        content = QWidget()
+        content_layout = QVBoxLayout(content)
+        content_layout.setContentsMargins(28, 24, 28, 24)
+        content_layout.setSpacing(18)
+
+        top = QHBoxLayout()
+        heading = QVBoxLayout()
+        self.page_title = QLabel("Dashboard")
+        self.page_title.setObjectName("pageTitle")
+        self.page_subtitle = QLabel("Your VibeSec services, tools, and workspace at a glance.")
+        self.page_subtitle.setObjectName("muted")
+        heading.addWidget(self.page_title)
+        heading.addWidget(self.page_subtitle)
+        top.addLayout(heading, 1)
+        self.start_button = QPushButton("▶  Start VibeSec")
+        self.start_button.setObjectName("primaryButton")
+        self.start_button.clicked.connect(self.supervisor.start)
+        self.stop_button = QPushButton("■  Stop")
+        self.stop_button.clicked.connect(self.supervisor.stop)
+        top.addWidget(self.start_button)
+        top.addWidget(self.stop_button)
+        content_layout.addLayout(top)
+
+        cards = QHBoxLayout()
+        self.backend_card = DashboardCard("V3.3 backend", "Stopped", "Local service · 127.0.0.1:8890")
+        self.ai_card = DashboardCard("V3.2 AI bridge", "Not checked", "Expected at 127.0.0.1:8888")
+        self.browser_card = DashboardCard("Browser Lab", "Not checked", "Isolated Playwright browser")
+        self.chrome_card = DashboardCard("Chrome Companion", "Separate extension", "Connect from the Browser Lab")
+        for card in (self.backend_card, self.ai_card, self.browser_card, self.chrome_card):
+            cards.addWidget(card)
+        content_layout.addLayout(cards)
+
+        self.stack = QStackedWidget()
+        dashboard = QWidget()
+        dash_layout = QVBoxLayout(dashboard)
+        intro = QLabel("One desktop home for your existing VibeSec engine")
+        intro.setObjectName("sectionTitle")
+        description = QLabel(
+            "The desktop shell manages the v3.3 service while preserving the existing browser interface, "
+            "Chrome extension, AI backend, projects, and evidence. Start the service when you're ready."
+        )
+        description.setObjectName("muted")
+        description.setWordWrap(True)
+        dash_layout.addWidget(intro)
+        dash_layout.addWidget(description)
+        actions = QHBoxLayout()
+        open_button = QPushButton("Open Browser Lab")
+        open_button.clicked.connect(lambda: webbrowser.open(APP_URL))
+        actions.addWidget(open_button)
+        actions.addStretch(1)
+        dash_layout.addLayout(actions)
+        dash_layout.addStretch(1)
+        self.stack.addWidget(dashboard)
+
+        for name in ["AI Studio", "Browser Lab", "Chrome Companion", "JavaScript Lab",
+                     "Automation Center", "Security Analyzer", "Projects", "Findings",
+                     "Reports", "Terminal & Workspace", "Settings"]:
+            page = QWidget()
+            layout = QVBoxLayout(page)
+            title = QLabel(name)
+            title.setObjectName("sectionTitle")
+            note = QLabel("This workspace is in the v3.4 integration queue. Existing v3.2/v3.3 tools remain available in the current VibeSec interface.")
+            note.setObjectName("muted")
+            note.setWordWrap(True)
+            layout.addWidget(title)
+            layout.addWidget(note)
+            layout.addStretch(1)
+            self.stack.addWidget(page)
+
+        self.nav.currentRowChanged.connect(self.change_page)
+        content_layout.addWidget(self.stack, 1)
+
+        log_header = QHBoxLayout()
+        log_label = QLabel("SERVICE ACTIVITY")
+        log_label.setObjectName("cardTitle")
+        clear_button = QPushButton("Clear")
+        clear_button.clicked.connect(lambda: self.log.clear())
+        log_header.addWidget(log_label)
+        log_header.addStretch(1)
+        log_header.addWidget(clear_button)
+        content_layout.addLayout(log_header)
+        self.log = QPlainTextEdit()
+        self.log.setReadOnly(True)
+        self.log.setMaximumHeight(130)
+        self.log.setPlaceholderText("VibeSec startup and service messages will appear here.")
+        content_layout.addWidget(self.log)
+
+        outer.addWidget(sidebar)
+        outer.addWidget(content, 1)
+        self.setCentralWidget(root)
+        self.setStyleSheet("""
+            QMainWindow, QWidget { background: #10141d; color: #e8edf7; font-family: 'Inter', 'Noto Sans', sans-serif; }
+            #sidebar { background: #0b0f17; border-right: 1px solid #242c3b; }
+            #brand { font-size: 27px; font-weight: 800; color: #f4f7ff; padding-left: 8px; }
+            #brandSub, #muted { color: #8995aa; font-size: 11px; }
+            #brandSub { padding-left: 9px; letter-spacing: 1px; }
+            #pageTitle { font-size: 27px; font-weight: 750; }
+            #sectionTitle { font-size: 20px; font-weight: 700; }
+            #cardTitle { color: #91a0b8; font-size: 10px; font-weight: 700; letter-spacing: 1px; }
+            #cardValue { font-size: 19px; font-weight: 700; color: #eaf2ff; }
+            #dashboardCard { background: #171e2b; border: 1px solid #293449; border-radius: 12px; }
+            #navigation { background: transparent; border: 0; outline: 0; color: #aeb9cb; }
+            #navigation::item { padding: 11px 10px; border-radius: 7px; }
+            #navigation::item:selected { background: #1d2a3e; color: #8edcff; }
+            QPushButton { background: #202a3a; border: 1px solid #34445d; border-radius: 8px; padding: 9px 13px; color: #edf4ff; }
+            QPushButton:hover { background: #29384d; }
+            #primaryButton { background: #087e9c; border-color: #159dbd; font-weight: 700; }
+            #primaryButton:hover { background: #0995b8; }
+            QPlainTextEdit { background: #0a0e15; border: 1px solid #293449; border-radius: 8px; color: #a8d9c2; padding: 8px; font-family: monospace; }
+        """)
+
+    def change_page(self, index: int) -> None:
+        self.stack.setCurrentIndex(max(0, index))
+        item = self.nav.item(index)
+        if item:
+            self.page_title.setText(item.text())
+            self.page_subtitle.setText("VibeSec Desktop workspace")
+
+    def append_log(self, message: str) -> None:
+        self.log.appendPlainText(message)
+
+    def on_backend_state(self, state: str, detail: str) -> None:
+        self.backend_card.update_value(state, detail)
+        self.append_log(detail)
+
+    def _get_json(self, url: str) -> dict | None:
+        try:
+            request = urllib.request.Request(url, headers={"Accept": "application/json"})
+            with urllib.request.urlopen(request, timeout=0.8) as response:
+                import json
+                return json.loads(response.read(256_000).decode("utf-8"))
+        except (urllib.error.URLError, TimeoutError, ValueError, OSError):
+            return None
+
+    def refresh_health(self) -> None:
+        health = self._get_json(HEALTH_URL)
+        if health and health.get("status") == "ok":
+            self.backend_card.update_value("Running", f"v{health.get('version', '3.3')} · 127.0.0.1:8890")
+            self.browser_card.update_value("Available", "Backend is responding; browser starts on demand.")
+        elif self.supervisor.is_managed_running():
+            self.backend_card.update_value("Starting", "Process is running; waiting for the health endpoint.")
+            self.browser_card.update_value("Waiting", "Waiting for backend health.")
+        else:
+            self.backend_card.update_value("Stopped", "Local service · 127.0.0.1:8890")
+            self.browser_card.update_value("Offline", "Start VibeSec to make Browser Lab available.")
+
+        ai = self._get_json("http://127.0.0.1:8888/health")
+        if ai:
+            self.ai_card.update_value("Responding", "v3.2 AI endpoint answered.")
+        else:
+            self.ai_card.update_value("Not connected", "Start the v3.2 AI backend separately for saved provider keys.")
+
+    def closeEvent(self, event) -> None:
+        if self.supervisor.is_managed_running():
+            self.supervisor.stop()
+        event.accept()
+
+
+def main() -> int:
+    app = QApplication(sys.argv)
+    app.setApplicationName("VibeSec Desktop")
+    app.setOrganizationName("VibeSec")
+    app.setFont(QFont("Inter", 10))
+    window = MainWindow()
+    window.show()
+    return app.exec()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
