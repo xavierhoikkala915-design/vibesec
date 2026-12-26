@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
     paths:
-      - "releases/VibeSec_Source_v3.2.zip.b64"
+      - "releases/VibeSec_Source_v3.2.zip.b64.part*"
 
 permissions:
   contents: write
@@ -23,7 +23,7 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Safely decode and expand source archive
+      - name: Safely join, decode, and expand source archive
         run: |
           python - <<'PY'
           import base64
@@ -31,7 +31,10 @@ jobs:
           from pathlib import Path, PurePosixPath
           from zipfile import ZipFile
 
-          encoded = Path("releases/VibeSec_Source_v3.2.zip.b64").read_bytes()
+          parts = sorted(Path("releases").glob("VibeSec_Source_v3.2.zip.b64.part*"))
+          if not parts:
+              raise SystemExit("No source archive chunks found.")
+          encoded = "".join(p.read_text(encoding="ascii").strip() for p in parts).encode("ascii")
           archive_bytes = base64.b64decode(encoded, validate=True)
           allowed = {
               ".gitignore",
