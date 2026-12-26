@@ -1,0 +1,27 @@
+# Python artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Local secrets and configuration
+.env
+.env.*
+!.env.example
+auth.json
+updater.json
+VIBESEC_UPDATE_TOKEN
+
+# Runtime data and user workspaces
+*.db
+*.sqlite
+*.sqlite3
+*.log
+screenshots/
+screen.png
+workspace/
+pentest-workspace/
+
+# Local packages/build outputs
+*.zip
+.DS_Store
+Thumbs.db
