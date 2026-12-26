@@ -6,6 +6,7 @@ import json
 import os
 import re
 import secrets
+import threading
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -49,6 +50,8 @@ BROWSER = BrowserWorker(SCOPE)
 EVENTS = BROWSER._emit
 WORKFLOWS = WorkflowRunner(BROWSER, SCOPE, EVENTS)
 STORE = Store()
+EXTENSION_CONTEXT: dict | None = None
+EXTENSION_LOCK = threading.RLock()
 
 
 def _call_v32_chat(payload: dict) -> dict:
@@ -183,6 +186,9 @@ class V33Handler(BaseHTTPRequestHandler):
                 return self._json({"origins": SCOPE.list()})
             if path == "/api/browser/status":
                 return self._json(BROWSER.call("status"))
+            if path == "/api/extension/context":
+                with EXTENSION_LOCK:
+                    return self._json({"page": dict(EXTENSION_CONTEXT) if EXTENSION_CONTEXT else None})
             if path == "/api/browser/events":
                 limit = parse_qs(parsed.query).get("limit", ["100"])[0]
                 return self._json({"events": BROWSER.call("events", int(limit))})
@@ -334,6 +340,9 @@ class V33Handler(BaseHTTPRequestHandler):
                     "form_count": max(0, min(int(page.get("form_count", 0)), 500)),
                     "attached_at": __import__("time").strftime("%Y-%m-%d %H:%M:%S"),
                 }
+                global EXTENSION_CONTEXT
+                with EXTENSION_LOCK:
+                    EXTENSION_CONTEXT = safe_page
                 EVENTS("extension", "User attached an in-scope Chrome tab.", origin=origin, title=safe_page["title"])
                 return self._json({"status": "attached", "page": safe_page})
             return self._error("Not found.", 404)
