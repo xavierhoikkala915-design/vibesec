@@ -47,6 +47,34 @@ def _request_json(url: str, timeout: float = 0.8) -> dict | None:
         return None
 
 
+def _post_json(url: str, payload: dict, timeout: float = 2.0) -> dict:
+    import json
+    token = _local_token()
+    if len(token) < 32:
+        raise RuntimeError("The VibeSec local pairing token is missing. Start the backend once from VibeSec Desktop, then try again.")
+    request = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+            "X-VibeSec-Token": token,
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            value = json.loads(response.read(64_000).decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        detail = exc.read(4000).decode("utf-8", errors="replace")
+        raise RuntimeError(f"VibeSec shutdown endpoint returned HTTP {exc.code}: {detail}") from exc
+    except (urllib.error.URLError, TimeoutError, ValueError, OSError) as exc:
+        raise RuntimeError(f"Could not contact the VibeSec shutdown endpoint: {exc}") from exc
+    if not isinstance(value, dict):
+        raise RuntimeError("VibeSec returned an invalid shutdown response.")
+    return value
+
+
 class BackendSupervisor(QObject):
     output = Signal(str)
     state_changed = Signal(str, str)
@@ -56,6 +84,7 @@ class BackendSupervisor(QObject):
         self.process: QProcess | None = None
         self.last_health = "Unknown"
         self.last_error: str | None = None
+        self._stopping = False
 
     def start(self) -> None:
         if self.process and self.process.state() != QProcess.ProcessState.NotRunning:
@@ -107,13 +136,20 @@ class BackendSupervisor(QObject):
 
     def _on_process_error(self, process: QProcess, error) -> None:
         detail = process.errorString() or str(error)
-        self.last_error = detail
         self.output.emit("Backend process error: " + detail)
+        if self._stopping:
+            self.output.emit("The backend reported a process error while shutting down; checking its final exit status.")
+            return
+        self.last_error = detail
         self.state_changed.emit("Error", "Could not start or manage the backend process: " + detail)
 
     def _on_finished(self, code: int, status: QProcess.ExitStatus) -> None:
+        requested_stop = self._stopping
+        self._stopping = False
         if code == 0 and status == QProcess.ExitStatus.NormalExit:
-            self.state_changed.emit("Stopped", "Backend exited cleanly (code 0).")
+            self.last_error = None
+            detail = "Backend shut down cleanly." if requested_stop else "Backend exited cleanly (code 0)."
+            self.state_changed.emit("Stopped", detail)
         else:
             self.last_error = f"Backend exited unexpectedly (code {code}, status {status}). Check the activity log for the startup error."
             self.state_changed.emit("Failed", self.last_error)
@@ -124,15 +160,42 @@ class BackendSupervisor(QObject):
             if existing and existing.get("status") == "ok":
                 self.state_changed.emit("Running", "This backend was started outside Desktop. It is left running; stop it from the terminal that launched it.")
             else:
+                self.last_error = None
                 self.state_changed.emit("Stopped", "Backend is not running.")
             return
-        self.state_changed.emit("Stopping", "Sending a graceful stop request...")
-        self.process.terminate()
-        if not self.process.waitForFinished(3500):
-            self.output.emit("Backend did not stop in time; requesting process termination.")
-            self.process.kill()
-            self.process.waitForFinished(1500)
-        self.state_changed.emit("Stopped", "Backend stopped.")
+        process = self.process
+        self.last_error = None
+        self._stopping = True
+        self.state_changed.emit("Stopping", "Requesting authenticated graceful shutdown from VibeSec...")
+        try:
+            result = _post_json(APP_URL + "/api/shutdown", {})
+            if result.get("status") != "shutting_down":
+                raise RuntimeError("VibeSec did not confirm that shutdown was accepted.")
+            self.output.emit("VibeSec accepted the graceful shutdown request; closing browser and workflow services...")
+        except Exception as exc:
+            self._stopping = False
+            detail = "Graceful shutdown request failed; backend was left running: " + str(exc)
+            self.last_error = detail
+            self.output.emit(detail)
+            self.state_changed.emit("Failed", detail)
+            return
+
+        # BrowserWorker cleanup can take several seconds; do not send SIGTERM
+        # while it is closing. SIGTERM caused Qt to report CrashExit before.
+        if not process.waitForFinished(15000):
+            self._stopping = False
+            detail = "VibeSec accepted shutdown but did not exit within 15 seconds. The process was left running rather than force-killed."
+            self.last_error = detail
+            self.output.emit(detail)
+            self.state_changed.emit("Failed", detail)
+            return
+        if process.exitStatus() == QProcess.ExitStatus.NormalExit and process.exitCode() == 0:
+            self.last_error = None
+            self.state_changed.emit("Stopped", "VibeSec shut down cleanly.")
+        else:
+            detail = f"VibeSec exited abnormally during shutdown (code {process.exitCode()}, status {process.exitStatus()})."
+            self.last_error = detail
+            self.state_changed.emit("Failed", detail)
 
     def is_managed_running(self) -> bool:
         return bool(self.process and self.process.state() != QProcess.ProcessState.NotRunning)
