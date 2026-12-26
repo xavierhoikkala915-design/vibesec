@@ -84,7 +84,7 @@ class BrowserWorker:
                 host += ":" + str(parts.port)
             query = []
             for key, item in parse_qsl(parts.query, keep_blank_values=True):
-                if re.search(r"(token|secret|password|passwd|api[_-]?key|authorization|session|code)", key, re.I):
+                if re.search(r"(token|secret|password|passwd|api[_-]?key|authorization|session|code|cookie|jwt|bearer|auth)", key, re.I):
                     item = "[redacted]"
                 query.append((key, item))
             return urlunsplit((parts.scheme, host, parts.path, urlencode(query), ""))
@@ -93,7 +93,7 @@ class BrowserWorker:
 
     def _emit(self, kind: str, message: str, **details) -> None:
         message = re.sub(
-            r"(?i)(api[_-]?key|access[_-]?token|refresh[_-]?token|authorization|password|secret)\s*[:=]\s*[^\s,;]+",
+            r"(?i)(api[_-]?key|access[_-]?token|refresh[_-]?token|token|authorization|password|passwd|secret|cookie|session|bearer)\s*[:=]\s*(?:bearer\s+)?[^\s,;]+",
             r"\1=[redacted]", str(message)
         )
         if "url" in details:
