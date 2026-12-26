@@ -415,6 +415,7 @@ async function stopBrowser() {
     await api("/api/browser/stop", {});
     status("browserStatus", "Browser stopped");
     status("pageInfo", "No active page.");
+    await refreshBrowserTabs();
     await refreshEvents();
   } catch (error) { alert(error.message); }
 }
