@@ -55,6 +55,9 @@ class StoreAndReportTests(unittest.TestCase):
                     "recommendation": "Review in context.",
                 })
                 self.assertEqual(store.findings()[0]["id"], finding["id"])
+                snippet = store.add_snippet("DOM summary", "document.title", "Read the current page title.")
+                self.assertEqual(store.snippets()[0]["id"], snippet["id"])
+                self.assertTrue(store.delete_snippet(snippet["id"]))
                 with patch.object(reports, "EVIDENCE_DIR", output):
                     report = reports.export_findings(store.findings(), "markdown")
                     self.assertTrue(Path(report["path"]).is_file())
