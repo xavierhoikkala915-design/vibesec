@@ -31,15 +31,15 @@ Keywords=VibeSec;Security;Pentest;AI;Development;
 StartupNotify=true
 EOF
 chmod 644 "$DESKTOP_FILE"
-if [[ -d "$HOME/Desktop" ]]; then
-  SHORTCUT="$HOME/Desktop/VibeSec AI Studio 4.0.desktop"
-  cp "$DESKTOP_FILE" "$SHORTCUT"
-  chmod 755 "$SHORTCUT"
-  if command -v gio >/dev/null 2>&1; then gio set "$SHORTCUT" metadata::trusted true 2>/dev/null || true; fi
-  echo "Desktop shortcut installed: $SHORTCUT"
-else
-  echo "No ~/Desktop folder found; installed the application-menu entry only."
-fi
+# Create a user Desktop folder if this Linux environment does not have one yet.
+# On ChromeOS, the application-menu entry remains the primary supported launcher.
+mkdir -p "$HOME/Desktop"
+SHORTCUT="$HOME/Desktop/VibeSec AI Studio 4.0.desktop"
+cp "$DESKTOP_FILE" "$SHORTCUT"
+chmod 755 "$SHORTCUT"
+if command -v gio >/dev/null 2>&1; then gio set "$SHORTCUT" metadata::trusted true 2>/dev/null || true; fi
+echo "Desktop shortcut installed: $SHORTCUT"
+echo "Application-menu entry installed: $DESKTOP_FILE"
 if command -v update-desktop-database >/dev/null 2>&1; then update-desktop-database "$APP_DIR" >/dev/null 2>&1 || true; fi
 echo "VibeSec 4.0 launcher installed for this Linux user."
 echo "Find VibeSec AI Studio 4.0 in the application menu."
