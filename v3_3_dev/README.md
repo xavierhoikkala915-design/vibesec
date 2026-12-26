@@ -7,9 +7,9 @@ This is the first modular v3.3 development slice. It runs alongside the stable v
 - Local Browser Lab at http://127.0.0.1:8890.
 - Exact-origin Scope Manager with an explicit authorization acknowledgement.
 - Isolated Playwright Chromium session.
-- Navigate, inspect page summary, view console/network activity, click, fill, capture screenshots.
-- JavaScript Lab that requires explicit approval and only runs in the currently scoped browser page.
-- Bounded workflow runner (navigate, click, fill, wait, inspect, screenshot).
+- Navigate, inspect page summary, view console/network activity, inspect storage metadata, run passive header checks, click, fill, and capture screenshots.
+- JavaScript Lab with explicit approval, a local snippet library, and execution only in the currently scoped browser page.
+- Basic visual workflow step builder plus advanced JSON editor; bounded workflow runner (navigate, click, fill, wait, inspect, screenshot).
 - Mini HUD 3.0 with eight planned modes, activity narration, adaptive suggestions, optional speech, click-to-start voice input, notifications, and a separate HUD window.
 - AI chat bridge to the existing v3.2 backend at http://127.0.0.1:8888/chat. Start v3.2 to use configured Gemini/Groq/OpenRouter keys and Council mode.
 - Chrome extension starter in extension/; it uses user-invoked activeTab rather than blanket access to all websites.
