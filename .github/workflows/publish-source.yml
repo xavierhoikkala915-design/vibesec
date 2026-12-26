@@ -1,0 +1,76 @@
+name: Publish VibeSec source archive
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "releases/VibeSec_Source_v3.2.zip"
+
+permissions:
+  contents: write
+
+jobs:
+  expand-source:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Safely expand the source archive
+        run: |
+          python - <<'PY'
+          from pathlib import Path, PurePosixPath
+          from zipfile import ZipFile
+
+          archive = Path("releases/VibeSec_Source_v3.2.zip")
+          allowed = {
+              ".gitignore",
+              "vibesec_studio_v3.py",
+              "v3_ui.html",
+              "updater.py",
+              "build_update_manifest.py",
+              "update_manifest.json",
+              "CHANGELOG.md",
+              "README.md",
+              "README_VibeSec_v3.2.md",
+              "UPDATE_GUIDE.md",
+              "start-vibesec.sh",
+              "update-vibesec.sh",
+          }
+          with ZipFile(archive) as zf:
+              for item in zf.infolist():
+                  path = PurePosixPath(item.filename)
+                  if item.is_dir():
+                      continue
+                  if path.is_absolute() or ".." in path.parts or len(path.parts) != 1:
+                      raise SystemExit(f"Unsafe archive path: {item.filename}")
+                  if item.filename not in allowed:
+                      raise SystemExit(f"Unexpected file in archive: {item.filename}")
+                  destination = Path(item.filename)
+                  destination.write_bytes(zf.read(item))
+          PY
+
+      - name: Verify Python source
+        run: |
+          python -m py_compile vibesec_studio_v3.py updater.py build_update_manifest.py
+
+      - name: Regenerate private-repository update manifest
+        run: |
+          python build_update_manifest.py --version 3.2 --notes "VibeSec v3.2 private GitHub updater" --owner xavierhoikkala915-design --repo vibesec --branch main
+
+      - name: Commit expanded source files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .gitignore README.md README_VibeSec_v3.2.md CHANGELOG.md UPDATE_GUIDE.md
+          git add vibesec_studio_v3.py v3_ui.html updater.py build_update_manifest.py
+          git add start-vibesec.sh update-vibesec.sh update_manifest.json
+          git diff --cached --quiet || git commit -m "Publish VibeSec v3.2 source and private updater"
+          git push
