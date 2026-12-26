@@ -15,6 +15,15 @@ class DesktopShellStaticTests(unittest.TestCase):
         source = DESKTOP_APP.read_text(encoding="utf-8")
         compile(source, str(DESKTOP_APP), "exec")
 
+    def test_desktop_stop_uses_authenticated_graceful_shutdown(self):
+        desktop = DESKTOP_APP.read_text(encoding="utf-8")
+        server = SERVER.read_text(encoding="utf-8")
+        self.assertIn('_post_json(APP_URL + "/api/shutdown", {})', desktop)
+        self.assertIn('self.server.shutdown', server)
+        self.assertIn('"/api/shutdown"', server)
+        self.assertNotIn('self.process.terminate()', desktop)
+        self.assertIn('waitForFinished(15000)', desktop)
+
     def test_backend_launch_uses_fixed_module_arguments(self):
         tree = ast.parse(DESKTOP_APP.read_text(encoding="utf-8"))
         source = ast.dump(tree)
