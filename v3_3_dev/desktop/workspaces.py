@@ -187,7 +187,24 @@ class AIStudioPage(WorkspacePage):
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         root = QVBoxLayout(self)
-        root.addWidget(self.muted("Chat with the existing VibeSec AI bridge. AI responses require the v3.2 service on 127.0.0.1:8888 and a configured provider key. Council mode requests the multi-provider Council."))
+        root.addWidget(self.muted("Chat with the original VibeSec v3.2 AI service. Desktop can start and stop that service for you. Your existing provider keys, database, and workspace remain in their original v3.2 locations."))
+        bridge_row = QHBoxLayout()
+        self.start_bridge_button = QPushButton("Start v3.2 AI Bridge")
+        self.start_bridge_button.setObjectName("primaryButton")
+        self.start_bridge_button.clicked.connect(self._start_bridge)
+        self.restart_bridge_button = QPushButton("Restart AI Bridge")
+        self.restart_bridge_button.clicked.connect(self._restart_bridge)
+        self.stop_bridge_button = QPushButton("Stop AI Bridge")
+        self.stop_bridge_button.clicked.connect(self._stop_bridge)
+        bridge_row.addWidget(self.start_bridge_button)
+        bridge_row.addWidget(self.restart_bridge_button)
+        bridge_row.addWidget(self.stop_bridge_button)
+        root.addLayout(bridge_row)
+        self.bridge_status = self.muted("AI bridge not connected · 127.0.0.1:8888")
+        root.addWidget(self.bridge_status)
+        self._bridge_start_callback = None
+        self._bridge_restart_callback = None
+        self._bridge_stop_callback = None
         mode_row = QHBoxLayout()
         mode_row.addWidget(QLabel("Assistant mode"))
         self.mode = QComboBox()
@@ -221,6 +238,32 @@ class AIStudioPage(WorkspacePage):
         self.status = self.muted("Ready. The v3.2 AI bridge must be running.")
         root.addWidget(self.status)
 
+    def set_bridge_controls(self, start_callback, restart_callback, stop_callback) -> None:
+        self._bridge_start_callback = start_callback
+        self._bridge_restart_callback = restart_callback
+        self._bridge_stop_callback = stop_callback
+
+    def set_bridge_status(self, state: str, detail: str) -> None:
+        self.bridge_status.setText(f"V3.2 AI bridge · {state} · {detail}")
+
+    def _start_bridge(self) -> None:
+        if callable(self._bridge_start_callback):
+            self._bridge_start_callback()
+        else:
+            self.bridge_status.setText("AI bridge controls are not connected to Desktop yet.")
+
+    def _restart_bridge(self) -> None:
+        if callable(self._bridge_restart_callback):
+            self._bridge_restart_callback()
+        else:
+            self.bridge_status.setText("AI bridge controls are not connected to Desktop yet.")
+
+    def _stop_bridge(self) -> None:
+        if callable(self._bridge_stop_callback):
+            self._bridge_stop_callback()
+        else:
+            self.bridge_status.setText("AI bridge controls are not connected to Desktop yet.")
+
     def send_prompt(self) -> None:
         prompt = self.prompt.toPlainText().strip()
         if not prompt:
@@ -253,7 +296,10 @@ class AIStudioPage(WorkspacePage):
 
     def _error(self, message: str) -> None:
         self.send_button.setEnabled(True)
-        self.status.setText("AI request failed: " + message)
+        if "Could not reach the v3.2 AI backend" in message or "127.0.0.1:8888" in message:
+            self.status.setText("AI bridge is offline. Click Start v3.2 AI Bridge above, then retry your message. " + message)
+        else:
+            self.status.setText("AI request failed: " + message)
 
 
 class ChromeCompanionPage(WorkspacePage):
