@@ -246,6 +246,8 @@ class V33Handler(BaseHTTPRequestHandler):
             if path == "/api/browser/launch":
                 return self._json(BROWSER.call("launch"))
             if path == "/api/browser/navigate":
+                if data.get("approved") is not True:
+                    return self._error("Confirm navigation to this in-scope URL first.", 403)
                 return self._json(BROWSER.call("navigate", str(data.get("url", ""))))
             if path == "/api/browser/action":
                 if data.get("approved") is not True:
