@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "VibeSec Browser Companion",
-  "version": "0.1.0",
-  "description": "User-invoked companion for authorized VibeSec browser assessments.",
+  "version": "0.1.1",
+  "description": "User-invoked companion running in your actual Google Chrome, separate from VibeSec's built-in browser.",
   "permissions": ["activeTab", "scripting", "storage", "sidePanel"],
   "host_permissions": ["http://127.0.0.1:8890/*"],
   "background": {"service_worker": "service_worker.js"},
