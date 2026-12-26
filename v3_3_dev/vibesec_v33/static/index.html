@@ -108,6 +108,12 @@ header{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-c
   inputCount: document.querySelectorAll('input, textarea, select').length
 })</textarea>
         <div class="row wrap" style="margin-top:8px"><button class="primary" onclick="runJavaScript()">Review & run JavaScript</button><button onclick="copySnippet()">Copy snippet</button><span class="muted tiny">Max 24,000 characters</span></div>
+        <div class="callout" style="margin-top:9px">Saved snippets stay in the local v3.3 database. Do not store API keys, passwords, session tokens, or other secrets in snippets.</div>
+        <div class="grid2" style="margin-top:8px">
+          <div class="field"><label>Snippet name</label><input id="snippetName" placeholder="Page structure summary"></div>
+          <div class="field"><label>Saved snippets</label><select id="snippetSelect"><option value="">Choose a saved snippet</option></select></div>
+        </div>
+        <div class="row wrap" style="margin-top:8px"><button onclick="saveSnippet()">Save current snippet</button><button onclick="loadSnippet()">Load selected</button><button class="danger" onclick="deleteSnippet()">Delete selected</button><button class="small" onclick="refreshSnippets()">Refresh library</button></div>
         <pre class="resultBox" id="jsOutput" style="margin-top:9px">JavaScript result will appear here.</pre>
       </div>
     </section>
@@ -116,6 +122,17 @@ header{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-c
       <div class="cardHead"><span>🔁 Automation Workflow</span><span class="tag">Up to 25 steps</span></div>
       <div class="cardBody">
         <div class="callout warn">Workflows can click and fill forms. Review each step and confirm before the run. This preview intentionally excludes arbitrary JavaScript from workflow definitions.</div>
+        <div class="sectionTitle">Visual step builder</div>
+        <div class="row wrap">
+          <button class="small" onclick="addWorkflowStep('navigate')">＋ Navigate</button>
+          <button class="small" onclick="addWorkflowStep('click')">＋ Click</button>
+          <button class="small" onclick="addWorkflowStep('fill')">＋ Fill</button>
+          <button class="small" onclick="addWorkflowStep('wait')">＋ Wait</button>
+          <button class="small" onclick="addWorkflowStep('inspect')">＋ Inspect</button>
+          <button class="small" onclick="addWorkflowStep('screenshot')">＋ Screenshot</button>
+        </div>
+        <div id="workflowBuilderList" class="eventList" style="margin-top:8px"></div>
+        <div class="sectionTitle">Advanced JSON editor</div>
         <textarea id="workflowSource" spellcheck="false" style="margin-top:9px;min-height:175px">[
   {"type":"navigate","url":"https://your-approved-origin.example"},
   {"type":"inspect"},
@@ -364,13 +381,87 @@ async function copySnippet() {
   try { await navigator.clipboard.writeText(document.getElementById("jsSource").value); status("jsOutput", "Snippet copied."); }
   catch (_) { alert("Clipboard access was unavailable."); }
 }
+function getWorkflowSteps() {
+  try {
+    const value = JSON.parse(document.getElementById("workflowSource").value);
+    return Array.isArray(value) ? value : [];
+  } catch (_) { return []; }
+}
+function setWorkflowSteps(steps) {
+  document.getElementById("workflowSource").value = JSON.stringify(steps, null, 2);
+  renderWorkflowBuilder();
+}
+function renderWorkflowBuilder() {
+  const root = document.getElementById("workflowBuilderList");
+  if (!root) return;
+  root.replaceChildren();
+  const steps = getWorkflowSteps();
+  if (!steps.length) {
+    root.appendChild(textNode("div", "No workflow steps yet. Add a step or use the advanced JSON editor.", "muted tiny"));
+    return;
+  }
+  steps.forEach(function(step, index) {
+    const row = document.createElement("div");
+    row.className = "scopeItem";
+    const label = document.createElement("div");
+    label.className = "grow";
+    const kind = String(step.type || "unknown").toUpperCase();
+    let detail = "";
+    if (step.type === "navigate") detail = String(step.url || "");
+    if (step.type === "click") detail = "Selector: " + String(step.selector || "");
+    if (step.type === "fill") detail = "Selector: " + String(step.selector || "") + " · value length: " + String(step.value || "").length;
+    if (step.type === "wait") detail = String(step.milliseconds || 0) + " ms";
+    label.append(textNode("div", (index + 1) + ". " + kind, "eventType"), textNode("div", detail || "Read-only inspection step", "muted tiny"));
+    const controls = document.createElement("div");
+    controls.className = "row";
+    [["↑",-1],["↓",1],["×",0]].forEach(function(spec) {
+      const button = textNode("button", spec[0], "small");
+      button.addEventListener("click", function() {
+        const current = getWorkflowSteps();
+        if (spec[1] === 0) current.splice(index, 1);
+        else {
+          const target = index + spec[1];
+          if (target < 0 || target >= current.length) return;
+          const swap = current[index]; current[index] = current[target]; current[target] = swap;
+        }
+        setWorkflowSteps(current);
+      });
+      controls.appendChild(button);
+    });
+    row.append(label, controls);
+    root.appendChild(row);
+  });
+}
+function addWorkflowStep(kind) {
+  const steps = getWorkflowSteps();
+  if (steps.length >= 25) return alert("A workflow is limited to 25 steps.");
+  let step = {type: kind};
+  if (kind === "navigate") {
+    step.url = prompt("Enter a complete URL already added to Scope Manager:", document.getElementById("targetUrl").value.trim());
+    if (step.url === null || !step.url.trim()) return;
+  } else if (kind === "click" || kind === "fill") {
+    step.selector = prompt("Enter a CSS selector (for example #submit or input[name=q]):", "");
+    if (step.selector === null || !step.selector.trim()) return;
+    if (kind === "fill") {
+      step.value = prompt("Enter the text to fill. Do not enter passwords or secrets:", "");
+      if (step.value === null) return;
+    }
+  } else if (kind === "wait") {
+    const value = prompt("Wait milliseconds (100–10000):", "500");
+    if (value === null) return;
+    step.milliseconds = Number(value);
+    if (!Number.isInteger(step.milliseconds) || step.milliseconds < 100 || step.milliseconds > 10000) return alert("Wait must be an integer from 100 to 10000.");
+  }
+  steps.push(step);
+  setWorkflowSteps(steps);
+}
 function loadWorkflowExample() {
   const url = document.getElementById("targetUrl").value.trim() || "https://your-approved-origin.example";
-  document.getElementById("workflowSource").value = JSON.stringify([
+  setWorkflowSteps([
     {type: "navigate", url: url},
     {type: "inspect"},
     {type: "screenshot"}
-  ], null, 2);
+  ]);
 }
 async function runWorkflow() {
   let steps;
@@ -396,6 +487,58 @@ async function resumeWorkflow() {
 async function stopWorkflow() {
   try { const result = await api("/api/workflow/stop", {}); showResult("workflowOutput", result); }
   catch (error) { alert(error.message); }
+}
+async function refreshSnippets() {
+  try {
+    const result = await api("/api/snippets");
+    const select = document.getElementById("snippetSelect");
+    const selected = select.value;
+    select.replaceChildren();
+    const empty = document.createElement("option");
+    empty.value = "";
+    empty.textContent = "Choose a saved snippet";
+    select.appendChild(empty);
+    (result.snippets || []).forEach(function(item) {
+      const option = document.createElement("option");
+      option.value = item.id;
+      option.textContent = item.name;
+      select.appendChild(option);
+    });
+    if (selected) select.value = selected;
+  } catch (error) { status("jsOutput", error.message); }
+}
+async function saveSnippet() {
+  const name = document.getElementById("snippetName").value.trim();
+  const source = document.getElementById("jsSource").value;
+  if (!name) return alert("Enter a snippet name.");
+  if (!confirm("Save this JavaScript to the local VibeSec snippet library? Confirm that it contains no API keys, passwords, session tokens, or other secrets.")) return;
+  try {
+    await api("/api/snippets/add", {name: name, source: source, description: "Researcher-saved JavaScript inspection snippet.", language: "javascript"});
+    await refreshSnippets();
+    status("jsOutput", "Snippet saved locally.");
+  } catch (error) { status("jsOutput", error.message); }
+}
+async function loadSnippet() {
+  const id = document.getElementById("snippetSelect").value;
+  if (!id) return alert("Choose a saved snippet first.");
+  try {
+    const result = await api("/api/snippets");
+    const item = (result.snippets || []).find(function(row) { return row.id === id; });
+    if (!item) return alert("That snippet could not be found.");
+    document.getElementById("snippetName").value = item.name;
+    document.getElementById("jsSource").value = item.source;
+    status("jsOutput", "Loaded " + item.name + ". Review it before running.");
+  } catch (error) { alert(error.message); }
+}
+async function deleteSnippet() {
+  const id = document.getElementById("snippetSelect").value;
+  if (!id) return alert("Choose a saved snippet first.");
+  if (!confirm("Delete this local snippet?")) return;
+  try {
+    await api("/api/snippets/delete", {id: id});
+    await refreshSnippets();
+    status("jsOutput", "Snippet deleted.");
+  } catch (error) { alert(error.message); }
 }
 async function refreshProjectsFindings() {
   try {
@@ -685,7 +828,10 @@ document.getElementById("hudPrompt").addEventListener("keydown", function(event)
 });
 refreshScope().catch(function(error) { status("scopeStatus", error.message); });
 refreshProjectsFindings();
+refreshSnippets();
 refreshAll();
+document.getElementById("workflowSource").addEventListener("input", renderWorkflowBuilder);
+renderWorkflowBuilder();
 setInterval(refreshAll, 2500);
 if (new URLSearchParams(location.search).has("analyzeScreen")) {
   toggleScreenShare().then(analyzeSharedScreen);
