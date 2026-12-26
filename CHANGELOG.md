@@ -32,3 +32,11 @@
 - Workspace file editor, terminal, and code runner.
 - Review-first Agent Planner.
 - HTTP Repeater, Intel Log, scratchpad notes, and local API-key settings.
+
+## v3.2 maintenance addition — In-place terminal updater
+- Added updater.py to check remote release manifests and download changed application files.
+- Added SHA-256 verification, timestamped backups, path safety checks, and rollback on failed installation.
+- Added build_update_manifest.py to create release manifests.
+- Kept update configuration and backups outside the app folder.
+- Excluded the database, API keys, and workspace from updates.
+- Added update-vibesec.sh as a terminal command for the updater.
