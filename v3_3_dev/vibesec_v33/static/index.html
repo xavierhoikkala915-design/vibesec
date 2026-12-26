@@ -284,7 +284,7 @@ async function navigateBrowser() {
   if (!url) return alert("Enter an exact in-scope URL.");
   if (!confirm("Navigate the isolated browser to this approved target?\n\n" + url)) return;
   try {
-    const result = await api("/api/browser/navigate", {url: url});
+    const result = await api("/api/browser/navigate", {url: url, approved: true});
     status("pageInfo", result.title + " · " + result.url);
     status("browserStatus", "Chromium active");
     await inspectBrowser();
