@@ -29,9 +29,9 @@ def validate_workflow(steps: Any, scope: ScopeManager) -> list[dict]:
             raise WorkflowError(f"Step {index} has unsupported type: {kind or '(empty)'}.")
         step = {"type": kind}
         if kind == "navigate":
-            step["url"] = scope.require(str(raw.get("url", "")))
-            if not str(raw.get("url", "")).strip().startswith(step["url"]):
-                raise WorkflowError(f"Step {index} has an invalid URL.")
+            raw_url = str(raw.get("url", "")).strip()
+            scope.require(raw_url)
+            step["url"] = raw_url
         elif kind in {"click", "fill"}:
             selector = str(raw.get("selector", "")).strip()
             if not selector or len(selector) > 500:
@@ -57,11 +57,24 @@ class WorkflowRunner:
         self.scope = scope
         self.emit = emit
         self._stop = threading.Event()
+        self._pause = threading.Event()
+        self._pause.set()
         self._lock = threading.Lock()
         self._running = False
 
+    def pause(self) -> None:
+        with self._lock:
+            if self._running:
+                self._pause.clear()
+                self.emit("workflow", "Workflow paused at the next safe step boundary.")
+
+    def resume(self) -> None:
+        self._pause.set()
+        self.emit("workflow", "Workflow resumed.")
+
     def stop(self) -> None:
         self._stop.set()
+        self._pause.set()
         self.emit("workflow", "Stop requested. The current browser operation will finish or time out before the workflow stops.")
 
     def run(self, steps: Any, approved: bool) -> dict:
@@ -73,10 +86,14 @@ class WorkflowRunner:
                 raise WorkflowError("A workflow is already running.")
             self._running = True
             self._stop.clear()
+            self._pause.set()
         results = []
         started = time.time()
         try:
             for index, step in enumerate(checked, 1):
+                while not self._pause.wait(0.1):
+                    if self._stop.is_set():
+                        break
                 if self._stop.is_set():
                     break
                 kind = step["type"]
