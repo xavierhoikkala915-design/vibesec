@@ -5,6 +5,8 @@ import queue
 import threading
 import time
 import uuid
+import re
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from collections import deque
 from concurrent.futures import Future
 from datetime import datetime
@@ -71,7 +73,31 @@ class BrowserWorker:
         except TimeoutError as exc:
             raise BrowserError("Browser operation timed out.") from exc
 
+    @staticmethod
+    def safe_url(value: str) -> str:
+        try:
+            parts = urlsplit(str(value))
+            if parts.scheme not in {"http", "https"} or not parts.hostname:
+                return str(value)[:500]
+            host = parts.hostname
+            if parts.port:
+                host += ":" + str(parts.port)
+            query = []
+            for key, item in parse_qsl(parts.query, keep_blank_values=True):
+                if re.search(r"(token|secret|password|passwd|api[_-]?key|authorization|session|code)", key, re.I):
+                    item = "[redacted]"
+                query.append((key, item))
+            return urlunsplit((parts.scheme, host, parts.path, urlencode(query), ""))
+        except Exception:
+            return str(value)[:500]
+
     def _emit(self, kind: str, message: str, **details) -> None:
+        message = re.sub(
+            r"(?i)(api[_-]?key|access[_-]?token|refresh[_-]?token|authorization|password|secret)\\s*[:=]\\s*[^\\s,;]+",
+            r"\\1=[redacted]", str(message)
+        )
+        if "url" in details:
+            details["url"] = self.safe_url(details["url"])
         row = {
             "id": uuid.uuid4().hex[:12],
             "time": datetime.now().astimezone().isoformat(timespec="seconds"),
@@ -127,10 +153,10 @@ class BrowserWorker:
         self._emit("console", message.text, level=message.type)
 
     def _on_request(self, request) -> None:
-        self._emit("request", request.method + " " + request.url[:400], resource_type=request.resource_type)
+        self._emit("request", request.method + " " + self.safe_url(request.url)[:400], resource_type=request.resource_type)
 
     def _on_response(self, response) -> None:
-        self._emit("response", str(response.status) + " " + response.url[:400], status=response.status)
+        self._emit("response", str(response.status) + " " + self.safe_url(response.url)[:400], status=response.status)
         try:
             if response.request.resource_type == "document":
                 headers = response.headers
@@ -156,7 +182,7 @@ class BrowserWorker:
             pass
 
     def _on_request_failed(self, request) -> None:
-        self._emit("request_failed", request.method + " " + request.url[:350], failure=request.failure)
+        self._emit("request_failed", request.method + " " + self.safe_url(request.url)[:350], failure=request.failure)
 
     def _do_launch(self) -> dict:
         self._ensure()
@@ -191,7 +217,7 @@ class BrowserWorker:
         response = self._page.goto(url, wait_until="domcontentloaded", timeout=30000)
         self._emit("navigation", "Opened an approved in-scope URL.", url=self._page.url)
         return {
-            "url": self._page.url,
+            "url": self.safe_url(self._page.url),
             "title": self._page.title(),
             "status": response.status if response else None,
         }
@@ -222,6 +248,7 @@ class BrowserWorker:
             inputs: document.querySelectorAll('input,textarea,select').length
           };
         }""")
+        data["url"] = self.safe_url(data.get("url", ""))
         self._emit("inspection", "Captured a page structure summary.", title=data.get("title", ""), forms=len(data.get("forms", [])))
         return data
 
