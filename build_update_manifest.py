@@ -31,12 +31,12 @@ def digest(path: Path) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Generate a VibeSec update manifest for hosting.")
-    parser.add_argument("--version", default="3.2", help="release version shown to the updater")
+    parser.add_argument("--version", default="3.2", help="release version shown to the updater (default: 3.2)")
     parser.add_argument("--notes", default="VibeSec maintenance update", help="short release note")
     parser.add_argument("--output", default="update_manifest.json", help="manifest output path")
-    parser.add_argument("--owner", help="GitHub repository owner")
-    parser.add_argument("--repo", help="GitHub repository name")
-    parser.add_argument("--branch", default="main", help="GitHub branch (default: main)")
+    parser.add_argument("--owner", help="GitHub repository owner (enables private Contents API URLs)")
+    parser.add_argument("--repo", help="GitHub repository name (enables private Contents API URLs)")
+    parser.add_argument("--branch", default="main", help="GitHub branch used for update files (default: main)")
     args = parser.parse_args()
     if bool(args.owner) != bool(args.repo):
         raise SystemExit("Provide both --owner and --repo, or neither.")

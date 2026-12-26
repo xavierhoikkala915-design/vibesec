@@ -1,0 +1,52 @@
+{
+  "app": "VibeSec AI Studio",
+  "version": "3.2",
+  "notes": "VibeSec v3.2 private GitHub updater",
+  "files": [
+    {
+      "path": "vibesec_studio_v3.py",
+      "sha256": "a172088667089681360b57fcdf6ad5f8d517e30b37ff4cc74ddd9ec6dfc23a4b",
+      "url": "https://api.github.com/repos/xavierhoikkala915-design/vibesec/contents/vibesec_studio_v3.py?ref=main"
+    },
+    {
+      "path": "v3_ui.html",
+      "sha256": "5705686059af4641a9fcf4280d1dc9adb5aa2f45f2e35a17ae26258609ebf503",
+      "url": "https://api.github.com/repos/xavierhoikkala915-design/vibesec/contents/v3_ui.html?ref=main"
+    },
+    {
+      "path": "CHANGELOG.md",
+      "sha256": "28ede4fe583af8ca7b9ce996393713211c03b8852c352e770c1e5d9a29337c04",
+      "url": "https://api.github.com/repos/xavierhoikkala915-design/vibesec/contents/CHANGELOG.md?ref=main"
+    },
+    {
+      "path": "README.md",
+      "sha256": "f4ee6f8de143d3cf18e731158ae932029c7ef45747d21abf80ca69ecebcef39f",
+      "url": "https://api.github.com/repos/xavierhoikkala915-design/vibesec/contents/README.md?ref=main"
+    },
+    {
+      "path": "start-vibesec.sh",
+      "sha256": "59191da1c00ad5b8aa45d7951622b147989ce787f67d7abb02ccce2cd77be43e",
+      "url": "https://api.github.com/repos/xavierhoikkala915-design/vibesec/contents/start-vibesec.sh?ref=main"
+    },
+    {
+      "path": "update-vibesec.sh",
+      "sha256": "829901890c866440b604b5a194a4bda2c9fd4ef7bdcc3fc0492070daf7487bf9",
+      "url": "https://api.github.com/repos/xavierhoikkala915-design/vibesec/contents/update-vibesec.sh?ref=main"
+    },
+    {
+      "path": "updater.py",
+      "sha256": "9c1fc36f2a241967aa7e429d3a2024d90f31d763501d7e589f7f88e1d3abbcaa",
+      "url": "https://api.github.com/repos/xavierhoikkala915-design/vibesec/contents/updater.py?ref=main"
+    },
+    {
+      "path": "build_update_manifest.py",
+      "sha256": "913e85b92768b2b7f1efd73d0ca55d47b6c651f76f63d361826b5a109be71f7b",
+      "url": "https://api.github.com/repos/xavierhoikkala915-design/vibesec/contents/build_update_manifest.py?ref=main"
+    },
+    {
+      "path": "UPDATE_GUIDE.md",
+      "sha256": "a0fe788377fe4e6bcbe53158a9be4533456e28c5787e51fef0cb49c242f12556",
+      "url": "https://api.github.com/repos/xavierhoikkala915-design/vibesec/contents/UPDATE_GUIDE.md?ref=main"
+    }
+  ]
+}
