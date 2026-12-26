@@ -27,6 +27,7 @@ class BrowserWorker:
         self._jobs: queue.Queue = queue.Queue()
         self._events = deque(maxlen=MAX_EVENTS)
         self._events_lock = threading.RLock()
+        self._main_security_headers = {"url": "", "status": None, "headers": {}, "cookie_flags": []}
         self._ready = threading.Event()
         self._startup_error: str | None = None
         self._thread = threading.Thread(target=self._run, name="VibeSecPlaywright", daemon=True)
@@ -43,6 +44,13 @@ class BrowserWorker:
             if name == "__shutdown__":
                 try:
                     self._close_browser()
+                    playwright = getattr(self, "_playwright", None)
+                    if playwright:
+                        try:
+                            playwright.stop()
+                        except Exception:
+                            pass
+                        self._playwright = None
                     future.set_result({"status": "stopped"})
                 except Exception as exc:
                     future.set_exception(exc)
@@ -123,6 +131,29 @@ class BrowserWorker:
 
     def _on_response(self, response) -> None:
         self._emit("response", str(response.status) + " " + response.url[:400], status=response.status)
+        try:
+            if response.request.resource_type == "document":
+                headers = response.headers
+                names = (
+                    "content-security-policy", "strict-transport-security",
+                    "x-content-type-options", "x-frame-options",
+                    "referrer-policy", "permissions-policy",
+                    "access-control-allow-origin",
+                )
+                selected = {name: str(headers.get(name, ""))[:1200] for name in names if headers.get(name)}
+                cookie = str(headers.get("set-cookie", ""))
+                flags = []
+                for flag in ("secure", "httponly", "samesite"):
+                    if flag in cookie.lower():
+                        flags.append(flag)
+                self._main_security_headers = {
+                    "url": response.url,
+                    "status": response.status,
+                    "headers": selected,
+                    "cookie_flags": flags,
+                }
+        except Exception:
+            pass
 
     def _on_request_failed(self, request) -> None:
         self._emit("request_failed", request.method + " " + request.url[:350], failure=request.failure)
@@ -234,6 +265,33 @@ class BrowserWorker:
         self._page.screenshot(path=str(path), full_page=True, animations="disabled")
         self._emit("screenshot", "Saved a browser screenshot to the local evidence folder.", path=str(path))
         return {"path": str(path), "url": self._page.url}
+
+    def _do_storage(self) -> dict:
+        self._ensure()
+        self.scope.require(self._page.url)
+        page_storage = self._page.evaluate("""() => ({
+          localStorageKeys: Object.keys(localStorage).slice(0, 100),
+          sessionStorageKeys: Object.keys(sessionStorage).slice(0, 100)
+        })""")
+        cookies = self._context.cookies()
+        safe_cookies = [{
+            "name": str(item.get("name", ""))[:120],
+            "domain": str(item.get("domain", ""))[:200],
+            "path": str(item.get("path", ""))[:200],
+            "secure": bool(item.get("secure")),
+            "httpOnly": bool(item.get("httpOnly")),
+            "sameSite": str(item.get("sameSite", "")),
+        } for item in cookies[:100]]
+        self._emit("storage_inspection", "Inspected browser storage key names and cookie attributes; values were not collected.")
+        return {"storage": page_storage, "cookies": safe_cookies}
+
+    def _do_security(self) -> dict:
+        self._ensure()
+        self.scope.require(self._page.url)
+        from .security import analyze_response_headers
+        result = analyze_response_headers(self._main_security_headers)
+        self._emit("security_review", "Completed a passive security-header review. Results require human verification.")
+        return result
 
     def _do_events(self, limit: int = 100) -> list[dict]:
         with self._events_lock:
