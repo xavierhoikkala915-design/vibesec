@@ -188,6 +188,8 @@ class V33Handler(BaseHTTPRequestHandler):
                 return self._json({"origins": SCOPE.list()})
             if path == "/api/browser/status":
                 return self._json(BROWSER.call("status"))
+            if path == "/api/browser/tabs":
+                return self._json(BROWSER.call("tabs"))
             if path == "/api/extension/context":
                 with EXTENSION_LOCK:
                     return self._json({"page": dict(EXTENSION_CONTEXT) if EXTENSION_CONTEXT else None})
@@ -283,10 +285,21 @@ class V33Handler(BaseHTTPRequestHandler):
                 return self._json({"removed": removed})
             if path == "/api/browser/launch":
                 return self._json(BROWSER.call("launch"))
+            if path == "/api/browser/tabs/new":
+                return self._json(BROWSER.call("new_tab"))
+            if path == "/api/browser/tabs/activate":
+                tab_id = str(data.get("tab_id", ""))[:80]
+                return self._json(BROWSER.call("switch_tab", tab_id))
+            if path == "/api/browser/tabs/close":
+                tab_id = str(data.get("tab_id", ""))[:80]
+                return self._json(BROWSER.call("close_tab", tab_id))
             if path == "/api/browser/navigate":
                 if data.get("approved") is not True:
                     return self._error("Confirm navigation to this in-scope URL first.", 403)
-                return self._json(BROWSER.call("navigate", str(data.get("url", ""))))
+                tab_id = data.get("tab_id")
+                if not isinstance(tab_id, str) or len(tab_id) > 80:
+                    tab_id = None
+                return self._json(BROWSER.call("navigate", str(data.get("url", "")), tab_id))
             if path == "/api/browser/action":
                 if data.get("approved") is not True:
                     return self._error("Confirm the browser action before it is performed.", 403)
