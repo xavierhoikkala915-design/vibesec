@@ -201,6 +201,10 @@ class BrowserWorker:
             raise BrowserError("Could not activate that browser tab.") from exc
         self._active_page_id = page_id
         self._page = page
+        try:
+            page.bring_to_front()
+        except Exception:
+            pass
 
     def _tab_info(self, page_id: str, page) -> dict:
         try:
@@ -322,8 +326,14 @@ class BrowserWorker:
         page.close()
         self._pages.pop(selected_id, None)
         if was_active:
-            self._active_page_id = next(reversed(self._pages), None) if self._pages else None
-        self._page = self._pages.get(self._active_page_id) if self._active_page_id else None
+            next_id = next(reversed(self._pages), None) if self._pages else None
+            if next_id:
+                self._set_active_page(next_id)
+            else:
+                self._active_page_id = None
+                self._page = None
+        else:
+            self._prune_pages()
         self._emit("browser_tab", "Closed an isolated-browser tab.", tab_id=selected_id)
         return {"status": "closed", "closed_tab_id": selected_id, "active_tab_id": self._active_page_id}
 
