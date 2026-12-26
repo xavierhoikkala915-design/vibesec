@@ -32,6 +32,7 @@ class DesktopShellStaticTests(unittest.TestCase):
         self.assertIn('"X-VibeSec-Token"', source)
         self.assertIn('"local.token"', source)
         self.assertIn('_request_json(HEALTH_URL)', source)
+        self.assertIn('last_error', source)
 
     def test_browser_lab_exposes_tab_management(self):
         browser = BROWSER.read_text(encoding="utf-8")
