@@ -76,6 +76,7 @@ class BackendSupervisor(QObject):
             return
         existing = _request_json(HEALTH_URL)
         if existing and existing.get("status") == "ok":
+            self.last_error = None
             self.state_changed.emit("Running", "An existing VibeSec backend is already responding. Connected without launching a duplicate process.")
             return
         self.last_error = None
