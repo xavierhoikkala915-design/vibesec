@@ -35,7 +35,22 @@ The desktop shell starts the v3.3 backend only when you press **Start VibeSec**.
 - Startup and backend output shown in a log panel.
 - Graceful shutdown when the desktop window closes.
 
-The other navigation areas are clearly marked as planned until they are connected. No data migration is performed.
+## Connected native workspaces
+
+The main native workspaces now connect to the existing v3.3 local APIs:
+
+- **AI Studio:** prompt chat through the v3.2 AI bridge, including Council mode.
+- **Chrome Companion:** copy the local pairing token on request, open Chrome Extensions, and view the attached real Chrome tab.
+- **JavaScript Lab:** review and explicitly approve scripts for isolated Chromium or the attached Chrome tab; save/load/delete local snippets.
+- **Automation Center:** edit bounded JSON workflows, approve and run them, pause/resume/stop, and inspect local run history.
+- **Security Analyzer:** inspect the active browser page, run passive response-header review, and view storage metadata without collecting stored values.
+- **Projects:** add an exact origin to Scope Manager only after an explicit authorization acknowledgement, then create and list projects.
+- **Findings:** create, list, and review researcher-entered findings; new findings are marked as needing verification.
+- **Reports:** export existing findings as Markdown, JSON, or HTML to the configured evidence folder.
+- **Terminal & Workspace:** open/edit/save local text and code files; run fixed Python version, dependency, and project test diagnostics. Arbitrary shell command entry is not enabled in this milestone.
+- **Settings:** view authenticated backend health and open existing config, data, and evidence folders.
+
+Long-running AI, workflow, and diagnostic operations execute off the UI thread. Sensitive operations retain explicit confirmation, and the existing backend continues to enforce loopback authentication and Scope Manager rules. No data migration is performed.
 
 ## Notes
 
