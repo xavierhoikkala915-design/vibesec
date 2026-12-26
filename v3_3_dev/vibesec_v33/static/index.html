@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="dark">
-<title>VibeSec AI Studio v3.3 Preview</title>
+<title>VibeSec AI Studio 4.0</title>
 <style>
 :root{--bg:#070b14;--panel:#101827;--panel2:#0c1422;--line:#21334b;--text:#e7eefb;--muted:#8da1bb;--cyan:#38bdf8;--blue:#2563eb;--purple:#a78bfa;--green:#34d399;--amber:#fbbf24;--red:#fb7185}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 70% -10%,#142746 0,transparent 34%),var(--bg);color:var(--text);font:14px/1.45 Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
@@ -16,6 +16,36 @@ header{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-c
 .card{background:linear-gradient(180deg,#111d2d,#0c1421);border:1px solid var(--line);border-radius:14px;overflow:hidden;box-shadow:0 16px 42px #0003}.cardHead{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line);font-weight:750}.cardBody{padding:14px}.muted{color:var(--muted)}.tiny{font-size:11px}.row{display:flex;gap:8px;align-items:center}.wrap{flex-wrap:wrap}.grow{flex:1;min-width:0}.grid2{display:grid;grid-template-columns:1fr 1fr;gap:9px}.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}.field{display:flex;flex-direction:column;gap:5px;min-width:0}.field label{font-size:11px;color:var(--muted);font-weight:700}.sectionTitle{font-size:12px;text-transform:uppercase;letter-spacing:.12em;color:#9eb1ca;margin:14px 0 8px}.callout{padding:10px 11px;background:#0c2531;border:1px solid #1c5068;border-radius:9px;color:#bcecff;font-size:12px}.warn{background:#2c210c;border-color:#7c5a19;color:#fde68a}.err{background:#321723;border-color:#85314c;color:#fecdd3}.scopeList,.eventList{display:flex;flex-direction:column;gap:7px}.scopeItem,.event{padding:9px 10px;background:#0a1220;border:1px solid #1e2e44;border-radius:9px;display:flex;align-items:flex-start;justify-content:space-between;gap:10px}.scopeOrigin{font:12px ui-monospace,monospace;overflow-wrap:anywhere}.event{display:block}.eventTop{display:flex;justify-content:space-between;gap:8px}.eventType{color:var(--cyan);text-transform:uppercase;letter-spacing:.08em;font-weight:800;font-size:9px}.event.warning .eventType,.event.blocked .eventType{color:var(--amber)}.eventMessage{font-size:12px;overflow-wrap:anywhere;margin-top:3px}.eventTime{font-size:10px;color:var(--muted);white-space:nowrap}
 .browserToolbar{display:grid;grid-template-columns:1fr auto auto;gap:8px}.resultBox{background:#050b13;border:1px solid #1d3048;border-radius:9px;padding:10px;max-height:240px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:11px/1.55 ui-monospace,monospace;color:#c5e6f8}
 .modeGrid{display:grid;grid-template-columns:repeat(2,1fr);gap:7px;padding:12px}.modeBtn{text-align:left;background:#0b1422;border-color:#223650;min-height:52px}.modeBtn.active{background:linear-gradient(120deg,#103c52,#28224b);border-color:#47bdf2;box-shadow:0 0 0 1px #38bdf833 inset}.modeBtn b{display:block;font-size:11px}.modeBtn span{display:block;font-size:10px;color:var(--muted);margin-top:2px}.hudTop{padding:14px 14px 8px;display:flex;justify-content:space-between;align-items:center}.hudPulse{width:8px;height:8px;background:var(--green);border-radius:50%;box-shadow:0 0 12px var(--green);display:inline-block;margin-right:7px}.adaptive{margin:0 12px 10px;padding:9px 10px;border-radius:9px;background:#131e31;border:1px solid #283a55;color:#b9c9de;font-size:11px}.chatFeed{height:320px;overflow:auto;padding:10px 12px;display:flex;flex-direction:column;gap:8px}.bubble{max-width:95%;padding:9px 10px;border-radius:10px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}.bubble.user{align-self:flex-end;background:#15395a;border:1px solid #23608b}.bubble.ai{align-self:flex-start;background:#111f32;border:1px solid #263e5c}.bubble .meta{font-size:9px;color:#91a9c8;margin-bottom:4px;text-transform:uppercase;letter-spacing:.08em}.chatControls{padding:10px 12px;border-top:1px solid var(--line)}.chatControls textarea{min-height:76px}.hudActions{display:flex;flex-wrap:wrap;gap:7px;margin-top:8px}
+
+.workspaceNav{display:flex;align-items:center;gap:5px;padding:4px;background:#07101d;border:1px solid var(--line);border-radius:12px}
+.workspaceNavBtn{background:transparent;border:0;color:var(--muted);font-weight:800;padding:8px 13px;border-radius:8px}
+.workspaceNavBtn.active{background:linear-gradient(120deg,#075985,#4338ca);color:#fff;box-shadow:0 0 22px #0ea5e933}
+.workspacePage{max-width:1500px;margin:0 auto;padding:22px 16px 32px}
+.chatHero{display:flex;align-items:center;justify-content:space-between;gap:15px;margin:6px auto 16px;max-width:1180px}
+.chatHero h1{font-size:clamp(25px,4vw,38px);margin:0;letter-spacing:-.04em}
+.chatHero p{margin:5px 0 0;color:var(--muted)}
+.chatShell{max-width:1180px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:14px}
+.chatWorkspaceCard{min-height:65vh}
+.chatWorkspaceFeed{height:calc(65vh - 210px);min-height:280px;overflow:auto;padding:18px;display:flex;flex-direction:column;gap:12px}
+.chatWorkspaceFeed .bubble{font-size:14px;line-height:1.6;padding:12px 14px}
+.chatComposer{border-top:1px solid var(--line);padding:14px}
+.chatComposer textarea{min-height:100px}
+.chatMeta{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:9px}
+.chatMeta select{width:auto;min-width:145px}
+.quickPrompts{display:flex;flex-wrap:wrap;gap:7px;margin:8px 0 12px}
+.quickPrompts button{font-size:11px}
+.settingsGrid{max-width:1000px;margin:0 auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.settingRow{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid var(--line)}
+.settingRow:last-child{border:0}
+.settingRow select{max-width:220px}
+#mainLayout{display:none}
+body.compact-ui .cardBody{padding:10px}
+body.compact-ui .card{border-radius:10px}
+body.no-motion *,body.no-motion *::before,body.no-motion *::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}
+.hud-only #chatWorkspace,.hud-only #settingsWorkspace{display:none!important}
+.hud-only #mainLayout{display:block!important}
+@media(max-width:850px){.chatShell{grid-template-columns:1fr}.chatWorkspaceCard{min-height:60vh}.chatWorkspaceFeed{height:50vh}.chatHero{align-items:flex-start;flex-direction:column}.settingsGrid{grid-template-columns:1fr}.workspaceNavBtn{padding:7px 9px}}
+
 .hidden{display:none!important}.footer{padding:10px 18px;color:#647b98;text-align:center;font-size:10px}.hud-only .layout{display:block;max-width:560px;padding:8px}.hud-only .left,.hud-only header,.hud-only .footer{display:none}.hud-only .right{max-width:560px;margin:auto}.hud-only .chatFeed{height:45vh}
 @media(max-width:1050px){.layout{grid-template-columns:1fr}.right{order:-1}.chatFeed{height:260px}}
 @media(max-width:650px){header{align-items:flex-start;flex-direction:column}.grid2,.grid3{grid-template-columns:1fr}.browserToolbar{grid-template-columns:1fr}.layout{padding:8px}.modeGrid{grid-template-columns:1fr 1fr}}
@@ -23,11 +53,58 @@ header{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-c
 </head>
 <body>
 <header>
-  <div class="brand">⚡ VibeSec AI Studio <small>v3.3 DEV PREVIEW</small></div>
+  <div class="brand">⚡ VibeSec AI Studio <small>V4.0 DEV</small></div>
+  <nav class="workspaceNav" aria-label="Main workspaces"><button id="navChat" class="workspaceNavBtn active" onclick="switchWorkspaceTab('chat')">Chat</button><button id="navWorkbench" class="workspaceNavBtn" onclick="switchWorkspaceTab('workbench')">Workbench</button><button id="navSettings" class="workspaceNavBtn" onclick="switchWorkspaceTab('settings')">Settings</button></nav>
   <div class="headerRight"><span id="healthPill" class="statusPill">Connecting…</span><button class="small" onclick="openHud()">Pop-out Mini HUD</button></div>
 </header>
 
-<div class="layout" id="mainLayout">
+<section id="chatWorkspace" class="workspacePage">
+  <div class="chatHero">
+    <div><div class="tag" style="display:inline-block;margin-bottom:8px">VIBESEC INTELLIGENCE CORE · 4.0</div><h1>Chat with VibeSec.</h1><p>Code questions, data analysis, debugging, research planning, and security thinking — no browser session required.</p></div>
+    <div class="row wrap"><span class="statusPill" id="chatConnection">AI bridge ready when services are running</span><button class="small ghost" onclick="newChatTab()">＋ New conversation</button></div>
+  </div>
+  <div class="chatShell">
+    <section class="card chatWorkspaceCard">
+      <div class="cardHead"><span>💬 Chat</span><span class="tag">AI only · Browser Lab optional</span></div>
+      <div class="chatWorkspaceFeed" id="chatTabFeed"><div class="bubble ai"><div class="meta">VIBESEC 4.0</div>Hey. Ask coding questions, analyze data, troubleshoot errors, or plan an authorized security assessment. Browser Lab does not need to be running.</div></div>
+      <div class="chatComposer">
+        <div class="chatMeta">
+          <select id="chatTabMode" aria-label="Chat mode"><option value="chat">General Chat</option><option value="code">Coding Assistant</option><option value="data">Data Analyst</option><option value="pentest">Pentest Assistant</option><option value="findings">Findings & Reports</option><option value="council">AI Council</option></select>
+          <select id="chatTabProvider" aria-label="AI provider"><option value="auto">Auto provider</option><option value="google">Gemini</option><option value="groq">Groq</option><option value="openrouter">OpenRouter</option><option value="council">AI Council</option></select>
+          <span class="muted tiny grow" id="chatTabStatus">Connected to the AI service when available.</span>
+        </div>
+        <div class="quickPrompts"><button onclick="setChatPrompt('Explain this error and give me a step-by-step fix:\n')">Debug an error</button><button onclick="setChatPrompt('Review this code for bugs, edge cases, and improvements:\n')">Review code</button><button onclick="setChatPrompt('Analyze this data, summarize patterns, and state any assumptions:\n')">Analyze data</button><button onclick="setChatPrompt('Help me plan a safe, authorized security assessment for this in-scope lab:\n')">Plan a security test</button></div>
+        <textarea id="chatTabPrompt" placeholder="Ask anything about coding, data, debugging, or your authorized project…"></textarea>
+        <div class="row wrap" style="margin-top:9px"><button class="primary grow" id="chatTabSend" onclick="sendChatTabMessage()">Send to VibeSec ↗</button><button class="ghost" onclick="exportChatTab()">Export Chat</button><button class="ghost" onclick="newChatTab()">New Chat</button><span class="muted tiny">Enter to send · Shift+Enter for a new line</span></div>
+      </div>
+    </section>
+    <aside class="right">
+      <section class="card"><div class="cardHead"><span>⚡ Quick capabilities</span></div><div class="cardBody"><div class="eventList"><div class="event"><b>Code companion</b><div class="muted tiny">Explain, debug, review, refactor, and write tests.</div></div><div class="event"><b>Data analyst</b><div class="muted tiny">Understand CSV/JSON, validate results, and summarize trends.</div></div><div class="event"><b>AI Council</b><div class="muted tiny">Compare different model perspectives when configured.</div></div><div class="event"><b>Security mentor</b><div class="muted tiny">Plan authorized tests, review evidence, and explain remediation.</div></div></div></div></section>
+      <section class="card"><div class="cardHead"><span>🧠 Daily operator tip</span></div><div class="cardBody"><div class="callout" id="dailyOperatorTip">Record exact scope and authorization before running active security tests.</div><button class="small" onclick="nextOperatorTip()">Next tip</button></div></section>
+      <section class="card"><div class="cardHead"><span>🧭 Good to know</span></div><div class="cardBody"><div class="callout">Chat uses the v3.2 AI bridge through the authenticated VibeSec API. It does not launch Playwright, open Chromium, or attach to your real Chrome.</div><p class="muted tiny">For browser inspection, switch to Workbench and open Browser Lab separately. Your two browser environments remain independent.</p></div></section>
+    </aside>
+  </div>
+</section>
+
+<section id="settingsWorkspace" class="workspacePage hidden">
+  <div class="chatHero"><div><h1>Control Room Settings</h1><p>Personalize the web workspace on this device. Security scope and local-only protections stay enforced.</p></div></div>
+  <div class="settingsGrid">
+    <section class="card"><div class="cardHead">🎨 Appearance</div><div class="cardBody">
+      <div class="settingRow"><label for="webTheme">Accent theme</label><select id="webTheme"><option value="cyan">Cyber Cyan</option><option value="violet">Violet Core</option><option value="emerald">Emerald Ops</option><option value="amber">Amber Signal</option></select></div>
+      <div class="settingRow"><label for="webCompact">Compact layout</label><input id="webCompact" type="checkbox" style="width:auto"></div>
+      <div class="settingRow"><label for="webMotion">Enable interface motion</label><input id="webMotion" type="checkbox" style="width:auto" checked></div>
+    </div></section>
+    <section class="card"><div class="cardHead">🚀 Startup & defaults</div><div class="cardBody">
+      <div class="settingRow"><label for="webDefaultView">Default workspace</label><select id="webDefaultView"><option value="chat">Chat</option><option value="workbench">Workbench</option></select></div>
+      <div class="settingRow"><label for="webDefaultProvider">Default AI provider</label><select id="webDefaultProvider"><option value="auto">Auto</option><option value="google">Gemini</option><option value="groq">Groq</option><option value="openrouter">OpenRouter</option></select></div>
+      <p class="muted tiny">These preferences are stored locally in this browser. API keys remain in your existing VibeSec v3.2 settings and are never saved in browser preferences.</p>
+      <button class="primary full" onclick="saveWebPreferences()">Save preferences</button><div class="muted tiny" id="webSettingsStatus" style="margin-top:8px">Ready.</div>
+    </div></section>
+    <section class="card"><div class="cardHead">🔐 Security defaults</div><div class="cardBody"><div class="callout warn">Local-only service binding, exact-origin Scope Manager checks, and explicit approvals remain enabled. These protections are not user-disableable theme preferences.</div><p class="muted tiny">Use Workbench → Projects to manage your approved targets. AI output and page content are treated as untrusted data.</p></div></section>
+  </div>
+</section>
+
+<div class="layout" id="mainLayout" style="display:none">
   <main class="left">
     <section class="card">
       <div class="cardHead"><span>🛡️ Scope Manager</span><span class="tag">Exact origin allowlist</span></div>
@@ -212,7 +289,7 @@ header{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-c
   </aside>
 </div>
 
-<div class="footer">VibeSec v3.3 development preview · Localhost only · Scope required · Adaptive HUD never performs actions by itself</div>
+<div class="footer">VibeSec AI Studio 4.0 development · Localhost only · Exact scope required · Chat works independently of Browser Lab</div>
 <script>
 const VIBESEC_TOKEN = "__VIBESEC_TOKEN__";
 let selectedMode = "screen";
