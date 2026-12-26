@@ -261,6 +261,7 @@ class V33Handler(BaseHTTPRequestHandler):
             return self._error("Server error: " + str(exc), 500)
 
     def do_POST(self):
+        global EXTENSION_COMMAND, EXTENSION_CONTEXT
         if not self._local_request():
             return self._error("Local-only access is enabled.", 403)
         if not self._authorized():
@@ -394,7 +395,6 @@ class V33Handler(BaseHTTPRequestHandler):
                 if origin != context.get("origin"):
                     return self._error("The attached tab no longer matches its authorized origin.", 403)
                 import time
-                global EXTENSION_COMMAND
                 with EXTENSION_COMMAND_LOCK:
                     if EXTENSION_COMMAND and EXTENSION_COMMAND.get("status") in {"pending", "running"}:
                         if time.time() - EXTENSION_COMMAND.get("created_at", 0) < 50:
@@ -458,7 +458,6 @@ class V33Handler(BaseHTTPRequestHandler):
                     "window_id": data.get("window_id") if isinstance(data.get("window_id"), int) and not isinstance(data.get("window_id"), bool) else None,
                     "attached_at": __import__("time").strftime("%Y-%m-%d %H:%M:%S"),
                 }
-                global EXTENSION_CONTEXT
                 with EXTENSION_LOCK:
                     EXTENSION_CONTEXT = safe_page
                 EVENTS("extension", "User attached an in-scope Chrome tab.", origin=origin, title=safe_page["title"])
