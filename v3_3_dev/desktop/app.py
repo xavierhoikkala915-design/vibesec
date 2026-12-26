@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import signal
 import subprocess
 import sys
 import urllib.error
@@ -24,6 +25,10 @@ from workspaces import (
 ROOT = Path(__file__).resolve().parents[1]
 APP_URL = "http://127.0.0.1:8890"
 HEALTH_URL = APP_URL + "/api/health"
+V32_ROOT = ROOT.parent
+V32_SCRIPT = V32_ROOT / "vibesec_studio_v3.py"
+V32_UI = V32_ROOT / "v3_ui.html"
+V32_HEALTH_URL = "http://127.0.0.1:8888/api/health"
 
 
 def _local_token() -> str:
@@ -581,6 +586,169 @@ class BackendSupervisor(QObject):
                 self.output.emit("Restart cancelled because the backend did not finish stopping.")
                 return
         QTimer.singleShot(250, self.start)
+
+    def is_managed_running(self) -> bool:
+        return bool(self.process and self.process.state() != QProcess.ProcessState.NotRunning)
+
+
+class AIServiceSupervisor(QObject):
+    output = Signal(str)
+    state_changed = Signal(str, str)
+
+    def __init__(self, parent: QObject | None = None):
+        super().__init__(parent)
+        self.process: QProcess | None = None
+        self.last_error: str | None = None
+        self._stopping = False
+
+    def _health(self) -> dict | None:
+        value = _request_json(V32_HEALTH_URL, timeout=1.0)
+        if value and str(value.get("version", "")).startswith("3.2"):
+            return value
+        return None
+
+    def start(self) -> None:
+        if self.is_managed_running():
+            self.output.emit("VibeSec v3.2 AI bridge is already running under this Desktop session.")
+            self.state_changed.emit("Running", "Managed v3.2 AI bridge is running on 127.0.0.1:8888.")
+            return
+
+        existing = self._health()
+        if existing:
+            self.last_error = None
+            detail = "Existing VibeSec v3.2 AI bridge detected. Connected without starting a duplicate process."
+            if existing.get("status") != "ok":
+                detail += " Health status: " + str(existing.get("status"))
+            self.state_changed.emit("Running", detail)
+            return
+
+        if not V32_SCRIPT.is_file():
+            detail = f"Original v3.2 server not found: {V32_SCRIPT}. Keep vibesec_studio_v3.py in the VibeSec repository root."
+            self.last_error = detail
+            self.output.emit(detail)
+            self.state_changed.emit("Missing", detail)
+            return
+        if not V32_UI.is_file():
+            detail = f"Original v3.2 UI not found: {V32_UI}. Keep v3_ui.html beside vibesec_studio_v3.py."
+            self.last_error = detail
+            self.output.emit(detail)
+            self.state_changed.emit("Missing", detail)
+            return
+
+        python = ROOT / ".venv" / "bin" / "python"
+        if not python.is_file():
+            python = Path(sys.executable)
+        if not python.is_file():
+            detail = "Could not find a Python interpreter to launch the v3.2 AI bridge."
+            self.last_error = detail
+            self.output.emit(detail)
+            self.state_changed.emit("Error", detail)
+            return
+
+        self.last_error = None
+        self._stopping = False
+        process = QProcess(self)
+        process.setWorkingDirectory(str(V32_ROOT))
+        env = process.processEnvironment()
+        env.insert("VIBESEC_HOST", "127.0.0.1")
+        env.insert("VIBESEC_PORT", "8888")
+        env.insert("PYTHONUNBUFFERED", "1")
+        env.insert("PYTHONIOENCODING", "utf-8")
+        process.setProcessEnvironment(env)
+        process.setProgram(str(python))
+        process.setArguments(["-u", str(V32_SCRIPT)])
+        process.readyReadStandardOutput.connect(lambda: self._read(process, False))
+        process.readyReadStandardError.connect(lambda: self._read(process, True))
+        process.started.connect(lambda: self.state_changed.emit("Starting", "Launching the original VibeSec v3.2 AI server on 127.0.0.1:8888."))
+        process.errorOccurred.connect(lambda error: self._on_process_error(process, error))
+        process.finished.connect(self._on_finished)
+        self.process = process
+        self.output.emit("Starting original v3.2 AI bridge from the repository root. Existing ~/ai-studio, ~/pentest-workspace, and ~/.local/share/opencode/auth.json locations are preserved.")
+        self.state_changed.emit("Starting", "Starting VibeSec v3.2 AI bridge...")
+        process.start()
+
+    def _read(self, process: QProcess, is_error: bool) -> None:
+        data = process.readAllStandardError() if is_error else process.readAllStandardOutput()
+        value = bytes(data).decode("utf-8", errors="replace").strip()
+        if value:
+            self.output.emit("AI bridge: " + value)
+
+    def _on_process_error(self, process: QProcess, error) -> None:
+        detail = process.errorString() or str(error)
+        self.output.emit("AI bridge process error: " + detail)
+        if self._stopping:
+            return
+        self.last_error = detail
+        self.state_changed.emit("Error", "Could not start or manage v3.2 AI bridge: " + detail)
+
+    def _on_finished(self, code: int, status: QProcess.ExitStatus) -> None:
+        requested_stop = self._stopping
+        self._stopping = False
+        if requested_stop and code == 0 and status == QProcess.ExitStatus.NormalExit:
+            self.last_error = None
+            self.state_changed.emit("Stopped", "VibeSec v3.2 AI bridge shut down cleanly.")
+        elif code == 0 and status == QProcess.ExitStatus.NormalExit:
+            self.state_changed.emit("Stopped", "VibeSec v3.2 AI bridge exited cleanly.")
+        else:
+            self.last_error = f"VibeSec v3.2 AI bridge exited unexpectedly (code {code}, status {status})."
+            self.state_changed.emit("Failed", self.last_error)
+
+    def stop(self) -> None:
+        if not self.is_managed_running():
+            if self._health():
+                self.state_changed.emit("Running", "The v3.2 AI bridge was started outside Desktop. It is left running; stop it from the terminal that launched it.")
+            else:
+                self.last_error = None
+                self.state_changed.emit("Stopped", "VibeSec v3.2 AI bridge is not running.")
+            return
+
+        process = self.process
+        self._stopping = True
+        self.last_error = None
+        self.state_changed.emit("Stopping", "Sending Ctrl+C-equivalent SIGINT to the managed v3.2 server for graceful shutdown.")
+        try:
+            pid = int(process.processId())
+            if pid > 0:
+                os.kill(pid, signal.SIGINT)
+            else:
+                raise ProcessLookupError("The AI bridge process no longer has a valid PID.")
+        except ProcessLookupError:
+            pass
+        except OSError as exc:
+            self._stopping = False
+            self.last_error = "Could not request graceful v3.2 shutdown: " + str(exc)
+            self.output.emit(self.last_error)
+            self.state_changed.emit("Failed", self.last_error)
+            return
+
+        if not process.waitForFinished(8000):
+            self._stopping = False
+            detail = "The v3.2 bridge did not exit after SIGINT within 8 seconds. It was left running; Desktop did not force-kill it."
+            self.last_error = detail
+            self.output.emit(detail)
+            self.state_changed.emit("Failed", detail)
+            return
+        if process.exitStatus() == QProcess.ExitStatus.NormalExit and process.exitCode() == 0:
+            self._stopping = False
+            self.state_changed.emit("Stopped", "VibeSec v3.2 AI bridge shut down cleanly.")
+        else:
+            self._stopping = False
+            detail = f"VibeSec v3.2 AI bridge exited abnormally (code {process.exitCode()}, status {process.exitStatus()})."
+            self.last_error = detail
+            self.state_changed.emit("Failed", detail)
+
+    def restart(self) -> None:
+        if self.is_managed_running():
+            self.stop()
+            if self.is_managed_running():
+                self.output.emit("AI bridge restart cancelled because graceful shutdown did not complete.")
+                return
+            QTimer.singleShot(250, self.start)
+            return
+        if self._health():
+            self.state_changed.emit("Running", "The v3.2 AI bridge is externally managed. Desktop will not restart or duplicate it.")
+            return
+        self.start()
 
     def is_managed_running(self) -> bool:
         return bool(self.process and self.process.state() != QProcess.ProcessState.NotRunning)
