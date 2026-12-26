@@ -52,6 +52,7 @@ class BrowserTabTests(unittest.TestCase):
 
     def test_closing_active_tab_restores_previous_tab(self):
         worker, first, second = self.make_worker()
+        worker._do_switch_tab("second-id")
         result = worker._do_close_tab("second-id")
         self.assertEqual(result["status"], "closed")
         self.assertTrue(second.closed)
