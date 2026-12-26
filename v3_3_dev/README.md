@@ -13,6 +13,7 @@ This is the first modular v3.3 development slice. It runs alongside the stable v
 - Mini HUD 3.0 with eight planned modes, activity narration, adaptive suggestions, optional speech, click-to-start voice input, notifications, and a separate HUD window.
 - AI chat bridge to the existing v3.2 backend at http://127.0.0.1:8888/chat. Start v3.2 to use configured Gemini/Groq/OpenRouter keys and Council mode.
 - Chrome extension starter in extension/; it uses user-invoked activeTab rather than blanket access to all websites.
+- Local project registry, findings store, workflow history, and escaped Markdown/JSON/HTML report exports.
 
 ## Requirements
 
