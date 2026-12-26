@@ -10,7 +10,7 @@ import urllib.request
 from pathlib import Path
 from typing import Callable
 
-from PySide6.QtCore import QThread, QTimer, Signal, QUrl
+from PySide6.QtCore import QThread, QTimer, Signal, Slot, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QFileDialog, QFormLayout, QFrame,
@@ -111,20 +111,33 @@ class ProcessWorker(QThread):
 
 
 class WorkspacePage(QWidget):
+    api_dispatch = Signal(object, object, str)
+    process_dispatch = Signal(object, object, str, bool)
+
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         self._api_workers: set[ApiWorker] = set()
         self._process_workers: set[ProcessWorker] = set()
+        self.api_dispatch.connect(self._dispatch_api)
+        self.process_dispatch.connect(self._dispatch_process)
+
+    @Slot(object, object, str)
+    def _dispatch_api(self, callback, value, error: str) -> None:
+        if callable(callback):
+            callback(error if error else value)
+
+    @Slot(object, object, str, bool)
+    def _dispatch_process(self, output, status, value: str, failed: bool) -> None:
+        output.setPlainText(value)
+        status.setText("Diagnostic failed." if failed else "Diagnostic completed.")
 
     def api(self, method: str, path: str, payload: dict | None = None,
             success: Callable[[dict], None] | None = None,
             failure: Callable[[str], None] | None = None, timeout: float = 10.0) -> None:
         worker = ApiWorker(method, path, payload, timeout)
         self._api_workers.add(worker)
-        if success:
-            worker.succeeded.connect(success)
-        if failure:
-            worker.failed.connect(failure)
+        worker.succeeded.connect(lambda value, callback=success: self.api_dispatch.emit(callback, value, ""))
+        worker.failed.connect(lambda message, callback=failure: self.api_dispatch.emit(callback, None, message))
         worker.finished.connect(lambda worker=worker: self._api_workers.discard(worker))
         worker.start()
 
@@ -132,8 +145,8 @@ class WorkspacePage(QWidget):
                        status: QLabel, timeout: int = 120) -> None:
         worker = ProcessWorker(arguments, cwd, timeout)
         self._process_workers.add(worker)
-        worker.succeeded.connect(lambda value: (output.setPlainText(value), status.setText("Diagnostic completed.")))
-        worker.failed.connect(lambda value: (output.setPlainText(value), status.setText("Diagnostic failed.")))
+        worker.succeeded.connect(lambda value: self.process_dispatch.emit(output, status, value, False))
+        worker.failed.connect(lambda value: self.process_dispatch.emit(output, status, value, True))
         worker.finished.connect(lambda worker=worker: self._process_workers.discard(worker))
         status.setText("Running fixed diagnostic...")
         worker.start()
