@@ -325,7 +325,7 @@ class V33Handler(BaseHTTPRequestHandler):
                 url = str(page.get("url", ""))
                 origin = SCOPE.require(url)
                 safe_page = {
-                    "url": url[:1500],
+                    "url": urlparse(url)._replace(query="", fragment="").geturl()[:1500],
                     "origin": origin,
                     "title": str(page.get("title", ""))[:300],
                     "headings": [str(x)[:180] for x in page.get("headings", [])[:20]],
