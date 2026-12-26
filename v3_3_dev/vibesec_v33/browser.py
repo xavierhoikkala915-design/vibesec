@@ -173,7 +173,7 @@ class BrowserWorker:
                     if flag in cookie.lower():
                         flags.append(flag)
                 self._main_security_headers = {
-                    "url": response.url,
+                    "url": self.safe_url(response.url),
                     "status": response.status,
                     "headers": selected,
                     "cookie_flags": flags,
@@ -269,7 +269,7 @@ class BrowserWorker:
             self._emit("action", "Filled the approved selector. Input value was not logged.", selector=selector[:200])
         else:
             raise BrowserError("Supported browser actions are click and fill.")
-        return {"status": "ok", "url": self._page.url}
+        return {"status": "ok", "url": self.safe_url(self._page.url)}
 
     def _do_js(self, source: str) -> dict:
         self._ensure()
@@ -292,7 +292,7 @@ class BrowserWorker:
         path = EVIDENCE_DIR / ("browser-" + stamp + "-" + uuid.uuid4().hex[:6] + ".png")
         self._page.screenshot(path=str(path), full_page=True, animations="disabled")
         self._emit("screenshot", "Saved a browser screenshot to the local evidence folder.", path=str(path))
-        return {"path": str(path), "url": self._page.url}
+        return {"path": str(path), "url": self.safe_url(self._page.url)}
 
     def _do_storage(self) -> dict:
         self._ensure()
