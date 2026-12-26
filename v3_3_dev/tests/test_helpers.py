@@ -59,6 +59,13 @@ class StoreAndReportTests(unittest.TestCase):
                     report = reports.export_findings(store.findings(), "markdown")
                     self.assertTrue(Path(report["path"]).is_file())
                     self.assertEqual(report["count"], 1)
+                    html_report = reports.export_findings([{
+                        **store.findings()[0],
+                        "title": "<script>alert(1)</script>"
+                    }], "html")
+                    html_text = Path(html_report["path"]).read_text(encoding="utf-8")
+                    self.assertIn("&lt;script&gt;", html_text)
+                    self.assertNotIn("<script>alert(1)</script>", html_text)
 
 
 if __name__ == "__main__":
