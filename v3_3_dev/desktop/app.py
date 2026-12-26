@@ -778,7 +778,7 @@ class DashboardCard(QFrame):
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("VibeSec AI Studio — Desktop")
+        self.setWindowTitle("VibeSec AI Studio 4.0")
         self.resize(1180, 760)
         self.supervisor = BackendSupervisor(self)
         self.ai_supervisor = AIServiceSupervisor(self)
@@ -787,7 +787,7 @@ class MainWindow(QMainWindow):
         self.ai_supervisor.output.connect(self.append_log)
         self.ai_supervisor.state_changed.connect(self.on_ai_bridge_state)
         self._build_ui()
-        ai_page = self.workspace_pages.get("AI Studio")
+        ai_page = self.workspace_pages.get("Chat")
         if ai_page is not None:
             ai_page.set_bridge_controls(self.ai_supervisor.start, self.ai_supervisor.restart, self.ai_supervisor.stop)
 
@@ -815,7 +815,7 @@ class MainWindow(QMainWindow):
         side.addSpacing(24)
         self.nav = QListWidget()
         self.nav.setObjectName("navigation")
-        sections = ["Dashboard", "AI Studio", "Built-in Browser", "Real Chrome + Extension",
+        sections = ["Dashboard", "Chat", "Built-in Browser", "Real Chrome + Extension",
                     "JavaScript Lab", "Automation Center", "Security Analyzer",
                     "Projects", "Findings", "Reports", "Terminal & Workspace", "Settings"]
         for name in sections:
@@ -823,7 +823,7 @@ class MainWindow(QMainWindow):
             self.nav.addItem(item)
         self.nav.setCurrentRow(0)
         side.addWidget(self.nav, 1)
-        foot = QLabel("v3.4 DESKTOP · LINUX")
+        foot = QLabel("V4.0 DEV · LINUX")
         foot.setObjectName("muted")
         side.addWidget(foot)
 
@@ -868,7 +868,7 @@ class MainWindow(QMainWindow):
         intro = QLabel("Two separate browsers. One VibeSec workstation.")
         intro.setObjectName("sectionTitle")
         description = QLabel(
-            "The desktop shell manages the v3.3 service while preserving the existing browser interface, "
+            "Chat works independently of the optional Browser Lab. The desktop shell manages the v3.3 API and original AI bridge, "
             "Chrome extension, AI backend, projects, and evidence. Start the service when you're ready."
         )
         description.setObjectName("muted")
@@ -892,7 +892,7 @@ class MainWindow(QMainWindow):
 
         self.workspace_pages = {}
         page_definitions = [
-            ("AI Studio", AIStudioPage),
+            ("Chat", AIStudioPage),
             ("Built-in Browser", BrowserLabPage),
             ("Real Chrome + Extension", ChromeCompanionPage),
             ("JavaScript Lab", JavaScriptLabPage),
@@ -983,7 +983,7 @@ class MainWindow(QMainWindow):
 
     def on_ai_bridge_state(self, state: str, detail: str) -> None:
         self.ai_card.update_value(state, detail)
-        page = self.workspace_pages.get("AI Studio")
+        page = self.workspace_pages.get("Chat")
         if page is not None:
             page.set_bridge_status(state, detail)
         self.append_log(detail)
@@ -1048,22 +1048,22 @@ class MainWindow(QMainWindow):
                 detail += " · no provider keys configured in v3.2 Settings"
             state = "Running" if ai.get("status") == "ok" else "Warning"
             self.ai_card.update_value(state, detail)
-            page = self.workspace_pages.get("AI Studio")
+            page = self.workspace_pages.get("Chat")
             if page is not None:
                 page.set_bridge_status(state, detail)
         elif self.ai_supervisor.is_managed_running():
             self.ai_card.update_value("Starting", "v3.2 process launched · waiting for /api/health on port 8888.")
-            page = self.workspace_pages.get("AI Studio")
+            page = self.workspace_pages.get("Chat")
             if page is not None:
                 page.set_bridge_status("Starting", "Waiting for the original v3.2 health endpoint.")
         elif self.ai_supervisor.last_error:
             self.ai_card.update_value("Failed", self.ai_supervisor.last_error)
-            page = self.workspace_pages.get("AI Studio")
+            page = self.workspace_pages.get("Chat")
             if page is not None:
                 page.set_bridge_status("Failed", self.ai_supervisor.last_error)
         else:
             self.ai_card.update_value("Not connected", "Press Start VibeSec or Start v3.2 AI Bridge in AI Studio.")
-            page = self.workspace_pages.get("AI Studio")
+            page = self.workspace_pages.get("Chat")
             if page is not None:
                 page.set_bridge_status("Not connected", "Press Start v3.2 AI Bridge to launch your original v3.2 service.")
 
@@ -1077,7 +1077,7 @@ class MainWindow(QMainWindow):
 
 def main() -> int:
     app = QApplication(sys.argv)
-    app.setApplicationName("VibeSec Desktop")
+    app.setApplicationName("VibeSec AI Studio 4.0")
     app.setOrganizationName("VibeSec")
     app.setFont(QFont("Inter", 10))
     window = MainWindow()

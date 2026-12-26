@@ -186,8 +186,9 @@ class WorkspacePage(QWidget):
 class AIStudioPage(WorkspacePage):
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
+        self.history: list[dict[str, str]] = []
         root = QVBoxLayout(self)
-        root.addWidget(self.muted("Chat with the original VibeSec v3.2 AI service. Desktop can start and stop that service for you. Your existing provider keys, database, and workspace remain in their original v3.2 locations."))
+        root.addWidget(self.muted("VIBESEC CHAT · Ask coding questions, analyze data, explain errors, plan authorized security work, or compare AI Council perspectives. Chat connects directly to the AI bridge; the Built-in Browser does not need to be running."))
         bridge_row = QHBoxLayout()
         self.start_bridge_button = QPushButton("Start v3.2 AI Bridge")
         self.start_bridge_button.setObjectName("primaryButton")
@@ -208,6 +209,9 @@ class AIStudioPage(WorkspacePage):
         mode_row = QHBoxLayout()
         mode_row.addWidget(QLabel("Assistant mode"))
         self.mode = QComboBox()
+        self.mode.addItem("General Chat", "chat")
+        self.mode.addItem("Coding Assistant", "code")
+        self.mode.addItem("Data Analyst", "data")
         self.mode.addItem("Pentest Assistant", "pentest")
         self.mode.addItem("Browser Co-Pilot", "browser")
         self.mode.addItem("Code Helper", "code")
@@ -226,6 +230,9 @@ class AIStudioPage(WorkspacePage):
         self.send_button.setObjectName("primaryButton")
         self.send_button.clicked.connect(self.send_prompt)
         mode_row.addWidget(self.send_button)
+        self.new_chat_button = QPushButton("New Chat")
+        self.new_chat_button.clicked.connect(self.new_chat)
+        mode_row.addWidget(self.new_chat_button)
         root.addLayout(mode_row)
         root.addWidget(self.heading("Conversation"))
         self.conversation = self.output_box("AI replies will appear here.")
@@ -277,7 +284,7 @@ class AIStudioPage(WorkspacePage):
         self.status.setText("Waiting for the v3.2 AI bridge...")
         self.api(
             "POST", "/api/assistant",
-            {"prompt": prompt, "mode": mode, "provider": provider, "history": []},
+            {"prompt": prompt, "mode": mode, "provider": provider, "history": self.history[-10:], "context": ""},
             success=lambda result: self._reply(result, prompt),
             failure=self._error,
             timeout=70.0,
@@ -286,6 +293,8 @@ class AIStudioPage(WorkspacePage):
     def _reply(self, result: dict, prompt: str) -> None:
         reply = str(result.get("reply") or "(No reply returned.)")
         provider = str(result.get("provider") or "VibeSec AI")
+        self.history.extend([{"role": "user", "text": prompt}, {"role": "ai", "text": reply}])
+        self.history = self.history[-12:]
         current = self.conversation.toPlainText()
         entry = f"You:\n{prompt}\n\nVibeSec ({provider}):\n{reply}\n\n" + ("—" * 48) + "\n\n"
         self.conversation.setPlainText(current + entry)
@@ -293,6 +302,11 @@ class AIStudioPage(WorkspacePage):
         self.prompt.clear()
         self.send_button.setEnabled(True)
         self.status.setText(f"Response received from {provider}.")
+
+    def new_chat(self) -> None:
+        self.history.clear()
+        self.conversation.clear()
+        self.status.setText("New conversation started. Saved v3.2 history is not deleted.")
 
     def _error(self, message: str) -> None:
         self.send_button.setEnabled(True)
