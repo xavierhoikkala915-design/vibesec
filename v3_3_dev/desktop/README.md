@@ -16,7 +16,7 @@ bash desktop/setup-desktop.sh
 bash desktop/start-desktop.sh
 ```
 
-The desktop shell starts the v3.3 backend only when you press **Start VibeSec**. It uses the current v3.3 virtual environment and starts the existing `vibesec_v33` module with a fixed argument list. The local API remains loopback-only on port 8890.
+The desktop shell starts both the v3.3 core and the original v3.2 AI service when you press **Start VibeSec**. It uses the current v3.3 virtual environment to start the existing `vibesec_v33` module and the original repository-root `vibesec_studio_v3.py` script. The v3.3 API remains loopback-only on port 8890; the v3.2 AI bridge remains loopback-only on port 8888.
 
 ## Two independent browser targets
 
@@ -31,6 +31,10 @@ The extension is not installed in, paired to, or used to control the built-in Ch
 
 - Native PySide6 window with sidebar and dashboard.
 - Start, stop, and restart controls for the v3.3 backend.
+- Start, stop, and restart controls for the original v3.2 AI bridge, available from AI Studio and the main Desktop service controls.
+- V3.2 AI health is checked at its actual `/api/health` endpoint on port 8888; Desktop never starts a duplicate if an existing v3.2 server is already responding.
+- The original v3.2 script is launched from the repository root and retains its default `~/ai-studio` database, `~/pentest-workspace` workspace, and `~/.local/share/opencode/auth.json` provider-key file. Desktop does not copy or migrate these locations.
+- Desktop stops its managed v3.2 server using SIGINT (the equivalent of Ctrl+C) so the existing server can run its normal shutdown path; an externally started v3.2 service is left alone.
 - Health polling against the local `/api/health` endpoint.
 - Authenticated health checks using the existing local pairing token.
 - Detection of an already-running backend to avoid starting a duplicate service.
@@ -55,7 +59,7 @@ The extension is not installed in, paired to, or used to control the built-in Ch
 
 The main native workspaces now connect to the existing v3.3 local APIs:
 
-- **AI Studio:** prompt chat through the v3.2 AI bridge, including Council mode.
+- **AI Studio:** prompt chat through the original v3.2 AI bridge, including Council mode; start/restart/stop the v3.2 bridge directly from the AI Studio screen.
 - **Real Chrome + Extension:** manage the Manifest V3 extension installed in the user's actual Google Chrome; verify the local Manifest V3 extension package, open its folder and Chrome's extension manager, copy the local pairing token and unpacked-folder path, view the attached real Chrome tab, and disconnect the attachment. Chrome still requires the user to load/reload/uninstall the extension from its own manager.
 - **JavaScript Lab:** explicitly choose between the VibeSec Built-in Browser or the attached tab in actual Google Chrome, then review and approve scripts for that chosen target; save/load/delete local snippets.
 - **Automation Center:** edit bounded JSON workflows, approve and run them, pause/resume/stop, and inspect local run history.
@@ -72,4 +76,4 @@ Long-running AI, workflow, and diagnostic operations execute off the UI thread. 
 
 - The existing Chrome Companion remains a separately installed Chrome extension.
 - Playwright Chromium remains managed by the existing v3.3 backend.
-- The v3.2 AI backend is not automatically started in this initial milestone; the shell will report its connection status when that integration is added.
+- The original v3.2 AI service is managed by Desktop when Desktop starts it; a v3.2 process that was already running before Desktop opened remains externally managed.
