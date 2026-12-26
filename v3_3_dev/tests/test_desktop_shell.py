@@ -151,6 +151,8 @@ class DesktopShellStaticTests(unittest.TestCase):
         self.assertIn("normal Google Chrome", extension_html)
         self.assertIn("activeTab", manifest.get("permissions", []))
         self.assertNotIn("tabs", manifest.get("permissions", []))
+        self.assertEqual(manifest.get("version"), "0.1.1")
+        self.assertIn("actual Google Chrome", manifest.get("description", ""))
 
     def test_browser_tab_switch_brings_page_to_front(self):
         source = BROWSER.read_text(encoding="utf-8")
