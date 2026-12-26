@@ -57,7 +57,7 @@ class DesktopShellStaticTests(unittest.TestCase):
             self.assertIn(endpoint, source)
         for control in ("Launch Chromium", "+ New Tab", "Refresh Tabs", "Close Tab", "Navigate"):
             self.assertIn(control, source)
-        self.assertIn("self.browser_lab_page = page", source)
+        self.assertIn('self.browser_lab_page = self.workspace_pages["Browser Lab"]', source)
         self.assertIn("self.nav.setCurrentRow(2)", source)
 
     def test_desktop_workspace_module_compiles(self):
