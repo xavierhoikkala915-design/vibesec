@@ -202,6 +202,8 @@ class V33Handler(BaseHTTPRequestHandler):
                 return self._json({"findings": STORE.findings()})
             if path == "/api/workflows":
                 return self._json({"workflows": STORE.workflows()})
+            if path == "/api/snippets":
+                return self._json({"snippets": STORE.snippets()})
             if path == "/api/browser/inspect":
                 return self._json(BROWSER.call("inspect"))
             if path == "/api/hud/modes":
@@ -323,6 +325,18 @@ class V33Handler(BaseHTTPRequestHandler):
                 finding = STORE.add_finding(payload)
                 EVENTS("finding", "Saved a finding for researcher verification.", title=finding["title"], severity=finding["severity"])
                 return self._json({"finding": finding})
+            if path == "/api/snippets/add":
+                snippet = STORE.add_snippet(
+                    str(data.get("name", "")),
+                    str(data.get("source", "")),
+                    str(data.get("description", "")),
+                    str(data.get("language", "javascript")),
+                )
+                EVENTS("snippet", "Saved a JavaScript snippet to local storage.", name=snippet["name"])
+                return self._json({"snippet": snippet})
+            if path == "/api/snippets/delete":
+                removed = STORE.delete_snippet(str(data.get("id", "")))
+                return self._json({"removed": removed})
             if path == "/api/report/export":
                 format_name = str(data.get("format", "markdown"))
                 report = export_findings(STORE.findings(), format_name)
