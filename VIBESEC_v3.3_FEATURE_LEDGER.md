@@ -64,7 +64,7 @@ Status labels:
 | Page-context JavaScript inspection | Implemented / preview | User reviews and explicitly approves each run |
 | Snippet result capture | Implemented / preview | Result/error shown in UI |
 | Persistent local snippet library | Implemented / preview | Save, load, and delete JavaScript snippets; no automatic execution |
-| Snippet library | Planned | Searchable categories, tags, and favorites |
+| Snippet search, tags, and favorites | Planned | Searchable categories, tags, and favorites |
 | Script templates | Planned | DOM, forms, headers, accessibility, and client-side checks |
 | Before/after page comparison | Planned | Compare snapshots without auto-changing page state |
 | JavaScript execution inside workflows | Later | Separate high-friction approval step; never implicit |
