@@ -196,6 +196,14 @@ class AIStudioPage(WorkspacePage):
         self.mode.addItem("Findings & Reports", "findings")
         self.mode.addItem("AI Council", "council")
         mode_row.addWidget(self.mode, 1)
+        mode_row.addWidget(QLabel("Provider"))
+        self.provider = QComboBox()
+        self.provider.addItem("Auto", "auto")
+        self.provider.addItem("Gemini", "google")
+        self.provider.addItem("Groq", "groq")
+        self.provider.addItem("OpenRouter", "openrouter")
+        self.provider.addItem("AI Council", "council")
+        mode_row.addWidget(self.provider, 1)
         self.send_button = QPushButton("Send to AI")
         self.send_button.setObjectName("primaryButton")
         self.send_button.clicked.connect(self.send_prompt)
@@ -218,11 +226,14 @@ class AIStudioPage(WorkspacePage):
             self.status.setText("Enter a message first.")
             return
         mode = str(self.mode.currentData() or "pentest")
+        provider = str(self.provider.currentData() or "auto")
+        if provider == "council":
+            mode = "council"
         self.send_button.setEnabled(False)
         self.status.setText("Waiting for the v3.2 AI bridge...")
         self.api(
             "POST", "/api/assistant",
-            {"prompt": prompt, "mode": mode, "provider": "council" if mode == "council" else "auto", "history": []},
+            {"prompt": prompt, "mode": mode, "provider": provider, "history": []},
             success=lambda result: self._reply(result, prompt),
             failure=self._error,
             timeout=70.0,
