@@ -22,8 +22,6 @@ def normalize_origin(value: str) -> str:
         raise ScopeError("Scope entries must use a complete http:// or https:// URL.")
     if parsed.username or parsed.password:
         raise ScopeError("Do not put credentials in a target URL.")
-    if parsed.query or parsed.fragment:
-        raise ScopeError("Add an origin only; do not include a query or fragment.")
     try:
         port = parsed.port
     except ValueError as exc:
