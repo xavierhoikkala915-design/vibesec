@@ -172,10 +172,12 @@ class BrowserLabPage(QWidget):
             return
 
         tabs = result.get("tabs", [])
+        if not isinstance(tabs, list):
+            tabs = []
         active_id = str(result.get("active_tab_id") or "")
         self.tab_select.blockSignals(True)
         self.tab_select.clear()
-        for tab in tabs if isinstance(tabs, list) else []:
+        for tab in tabs:
             if not isinstance(tab, dict):
                 continue
             tab_id = str(tab.get("id") or "")
