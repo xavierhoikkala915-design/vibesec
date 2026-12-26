@@ -29,6 +29,12 @@ The desktop shell starts the v3.3 backend only when you press **Start VibeSec**.
 - Graceful backend shutdown through an authenticated loopback API request; Desktop no longer uses SIGTERM for a normal stop.
 - A native Browser Lab workspace in the Desktop window, connected to the v3.3 authenticated Browser Lab API.
 - Create, list, switch, close, and navigate isolated Chromium tabs from the native Desktop window; navigation still requires confirmation and exact-origin authorization in Scope Manager.
+- Browser toolbar: Back, Forward, Reload, Stop Loading, URL navigation, and active-tab control.
+- Browser page tools: passive page inspection, local screenshot capture to the evidence folder, security-header review, and browser activity timeline.
+- Explicit selector-based Click and Fill actions with confirmation before execution.
+- Chrome Companion manager: verify Manifest V3 package files/version, open the extension folder, copy the exact unpacked folder path, open Chrome's extension manager, copy the local pairing token, refresh attached-tab status, and disconnect the attached tab.
+- Dashboard shortcuts to the full existing v3.3 Web Studio and Mini HUD, preserving features that are not yet native desktop panels.
+- Graceful Start, Stop, and Restart controls for the v3.3 backend.
 - A shutdown timeout is reported without force-killing the backend, preserving its browser/evidence cleanup.
 - Browser Lab tab creation, selection, closing, and navigation across isolated Chromium tabs.
 - Open Browser Lab button.
@@ -40,7 +46,7 @@ The desktop shell starts the v3.3 backend only when you press **Start VibeSec**.
 The main native workspaces now connect to the existing v3.3 local APIs:
 
 - **AI Studio:** prompt chat through the v3.2 AI bridge, including Council mode.
-- **Chrome Companion:** copy the local pairing token on request, open Chrome Extensions, and view the attached real Chrome tab.
+- **Chrome Companion:** verify the local Manifest V3 extension package, open its folder and Chrome's extension manager, copy the local pairing token and unpacked-folder path, view the attached real Chrome tab, and disconnect the attachment. Chrome still requires the user to load/reload/uninstall the extension from its own manager.
 - **JavaScript Lab:** review and explicitly approve scripts for isolated Chromium or the attached Chrome tab; save/load/delete local snippets.
 - **Automation Center:** edit bounded JSON workflows, approve and run them, pause/resume/stop, and inspect local run history.
 - **Security Analyzer:** inspect the active browser page, run passive response-header review, and view storage metadata without collecting stored values.
