@@ -27,6 +27,8 @@ The desktop shell starts the v3.3 backend only when you press **Start VibeSec**.
 - Detection of an already-running backend to avoid starting a duplicate service.
 - Startup failures and backend exit messages surfaced in the activity log.
 - Graceful backend shutdown through an authenticated loopback API request; Desktop no longer uses SIGTERM for a normal stop.
+- A native Browser Lab workspace in the Desktop window, connected to the v3.3 authenticated Browser Lab API.
+- Create, list, switch, close, and navigate isolated Chromium tabs from the native Desktop window; navigation still requires confirmation and exact-origin authorization in Scope Manager.
 - A shutdown timeout is reported without force-killing the backend, preserving its browser/evidence cleanup.
 - Browser Lab tab creation, selection, closing, and navigation across isolated Chromium tabs.
 - Open Browser Lab button.
