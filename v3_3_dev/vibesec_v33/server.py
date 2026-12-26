@@ -271,6 +271,17 @@ class V33Handler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         try:
             data = self._body()
+            if path == "/api/shutdown":
+                # The desktop supervisor is the only caller expected to use this
+                # authenticated, loopback-only endpoint. Shutdown must run off
+                # the serve_forever thread and only after the response is sent.
+                self._json({"status": "shutting_down"})
+                threading.Thread(
+                    target=self.server.shutdown,
+                    name="VibeSecServerShutdown",
+                    daemon=True,
+                ).start()
+                return
             if path == "/api/scope/add":
                 row = SCOPE.add(
                     str(data.get("origin", "")),
