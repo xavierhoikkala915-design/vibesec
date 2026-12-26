@@ -97,13 +97,13 @@ class BrowserLabPage(QWidget):
         scroll.setWidget(body)
         outer.addWidget(scroll)
 
-        intro = QLabel("Control the isolated Chromium session managed by VibeSec. These tabs are separate from your regular Chrome windows.")
+        intro = QLabel("VIBESEC BUILT-IN BROWSER · A separate, app-managed Chromium session with its own window, tabs, cookies, and storage. It never controls your normal Google Chrome.")
         intro.setObjectName("muted")
         intro.setWordWrap(True)
         root.addWidget(intro)
 
         toolbar = QHBoxLayout()
-        self.launch_button = QPushButton("Launch Chromium")
+        self.launch_button = QPushButton("Launch Built-in Browser")
         self.launch_button.setObjectName("primaryButton")
         self.launch_button.clicked.connect(self.launch_browser)
         self.new_button = QPushButton("+ New Tab")
@@ -198,7 +198,7 @@ class BrowserLabPage(QWidget):
         action_row.addWidget(self.fill_selector_button)
         root.addLayout(action_row)
 
-        self.active_page = QLabel("No browser tab is active. Click Launch Chromium or + New Tab.")
+        self.active_page = QLabel("No built-in browser tab is active. Click Launch Built-in Browser or + New Tab.")
         self.active_page.setObjectName("muted")
         self.active_page.setWordWrap(True)
         root.addWidget(self.active_page)
@@ -208,7 +208,7 @@ class BrowserLabPage(QWidget):
         self.results.setMaximumHeight(150)
         root.addWidget(self.results)
 
-        self.status = QLabel("Browser Lab is stopped.")
+        self.status = QLabel("Built-in Browser is stopped.")
         self.status.setObjectName("muted")
         root.addWidget(self.status)
         root.addStretch(1)
@@ -236,7 +236,7 @@ class BrowserLabPage(QWidget):
             self.tab_select.clear()
             self.tab_select.blockSignals(False)
             self.status.setText("Backend offline or not responding. Start VibeSec first.")
-            self.active_page.setText("The Browser Lab connects to the local VibeSec backend at 127.0.0.1:8890.")
+            self.active_page.setText("The built-in browser connects to VibeSec’s isolated Playwright session. Your normal Chrome is not involved.")
             return
 
         tabs = result.get("tabs", [])
@@ -265,8 +265,8 @@ class BrowserLabPage(QWidget):
                 self.url_input.setText(url)
             self.status.setText(f"{len(tabs)} tab(s) open · Active tab selected")
         else:
-            self.active_page.setText("No browser tab is active. Click Launch Chromium or + New Tab.")
-            self.status.setText("Browser session ready · No tabs open")
+            self.active_page.setText("No built-in browser tab is active. Click Launch Built-in Browser or + New Tab.")
+            self.status.setText("Built-in browser ready · No tabs open")
         self.close_tab_button.setEnabled(bool(active))
         self.navigate_button.setEnabled(bool(active))
         for button in (self.back_button, self.forward_button, self.reload_button,
@@ -278,7 +278,7 @@ class BrowserLabPage(QWidget):
     def control_browser(self, action: str) -> None:
         tab_id = self._selected_tab_id()
         if not tab_id:
-            self.status.setText("Launch Chromium or select an open tab first.")
+            self.status.setText("Launch the built-in browser or select one of its tabs first.")
             return
         try:
             result = self._post("/api/browser/control", {"action": action, "tab_id": tab_id}, timeout=25.0)
@@ -365,10 +365,10 @@ class BrowserLabPage(QWidget):
     def launch_browser(self) -> None:
         try:
             result = self._post("/api/browser/launch", timeout=30.0)
-            self.status.setText("Isolated Chromium launched.")
+            self.status.setText("VibeSec built-in browser launched in its own window.")
             self.refresh_tabs()
         except Exception as exc:
-            self._show_error("Launch Chromium", exc)
+            self._show_error("Launch Built-in Browser", exc)
 
     def new_tab(self) -> None:
         try:
@@ -394,7 +394,7 @@ class BrowserLabPage(QWidget):
     def close_selected_tab(self) -> None:
         tab_id = self._selected_tab_id()
         if not tab_id:
-            QMessageBox.information(self, "Browser Lab", "There is no active tab to close.")
+            QMessageBox.information(self, "Built-in Browser", "There is no active tab to close.")
             return
         answer = QMessageBox.question(
             self, "Close Browser Tab", "Close the selected isolated-browser tab?",
@@ -413,11 +413,11 @@ class BrowserLabPage(QWidget):
     def navigate_active_tab(self) -> None:
         url = self.url_input.text().strip()
         if not url:
-            QMessageBox.information(self, "Browser Lab", "Enter a URL first.")
+            QMessageBox.information(self, "Built-in Browser", "Enter a URL first.")
             return
         tab_id = self._selected_tab_id()
         if not tab_id:
-            QMessageBox.information(self, "Browser Lab", "Launch Chromium or create a tab first.")
+            QMessageBox.information(self, "Built-in Browser", "Launch the built-in browser or create one of its tabs first.")
             return
         answer = QMessageBox.question(
             self, "Confirm Navigation",
@@ -436,8 +436,8 @@ class BrowserLabPage(QWidget):
 
     def stop_browser(self) -> None:
         answer = QMessageBox.question(
-            self, "Stop Browser Lab",
-            "Close the isolated Chromium session and all its temporary tabs?",
+            self, "Stop Built-in Browser",
+            "Close only VibeSec’s separate built-in browser session and its tabs? Your regular Google Chrome will remain untouched.",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )
@@ -446,9 +446,9 @@ class BrowserLabPage(QWidget):
         try:
             self._post("/api/browser/stop", timeout=20.0)
             self.refresh_tabs()
-            self.status.setText("Isolated Chromium session stopped.")
+            self.status.setText("VibeSec built-in browser stopped. Your regular Chrome was not affected.")
         except Exception as exc:
-            self._show_error("Stop Browser Lab", exc)
+            self._show_error("Stop Built-in Browser", exc)
 
 
 class BackendSupervisor(QObject):
@@ -640,7 +640,7 @@ class MainWindow(QMainWindow):
         side.addSpacing(24)
         self.nav = QListWidget()
         self.nav.setObjectName("navigation")
-        sections = ["Dashboard", "AI Studio", "Browser Lab", "Chrome Companion",
+        sections = ["Dashboard", "AI Studio", "Built-in Browser", "Real Chrome + Extension",
                     "JavaScript Lab", "Automation Center", "Security Analyzer",
                     "Projects", "Findings", "Reports", "Terminal & Workspace", "Settings"]
         for name in sections:
@@ -681,8 +681,8 @@ class MainWindow(QMainWindow):
         cards = QHBoxLayout()
         self.backend_card = DashboardCard("V3.3 backend", "Stopped", "Local service · 127.0.0.1:8890")
         self.ai_card = DashboardCard("V3.2 AI bridge", "Not checked", "Expected at 127.0.0.1:8888")
-        self.browser_card = DashboardCard("Browser Lab", "Not checked", "Isolated Playwright browser")
-        self.chrome_card = DashboardCard("Chrome Companion", "Separate extension", "Connect from the Browser Lab")
+        self.browser_card = DashboardCard("Built-in Browser", "Not checked", "Separate Chromium window · isolated profile")
+        self.chrome_card = DashboardCard("Real Google Chrome", "Extension", "Your normal Chrome tabs · attach via Companion")
         for card in (self.backend_card, self.ai_card, self.browser_card, self.chrome_card):
             cards.addWidget(card)
         content_layout.addLayout(cards)
@@ -690,7 +690,7 @@ class MainWindow(QMainWindow):
         self.stack = QStackedWidget()
         dashboard = QWidget()
         dash_layout = QVBoxLayout(dashboard)
-        intro = QLabel("One desktop home for your existing VibeSec engine")
+        intro = QLabel("Two separate browsers. One VibeSec workstation.")
         intro.setObjectName("sectionTitle")
         description = QLabel(
             "The desktop shell manages the v3.3 service while preserving the existing browser interface, "
@@ -701,7 +701,7 @@ class MainWindow(QMainWindow):
         dash_layout.addWidget(intro)
         dash_layout.addWidget(description)
         actions = QHBoxLayout()
-        open_button = QPushButton("Open Browser Lab")
+        open_button = QPushButton("Open Built-in Browser")
         open_button.clicked.connect(lambda: self.nav.setCurrentRow(2))
         web_studio_button = QPushButton("Open Full Web Studio")
         web_studio_button.clicked.connect(lambda: webbrowser.open(APP_URL + "/"))
@@ -718,8 +718,8 @@ class MainWindow(QMainWindow):
         self.workspace_pages = {}
         page_definitions = [
             ("AI Studio", AIStudioPage),
-            ("Browser Lab", BrowserLabPage),
-            ("Chrome Companion", ChromeCompanionPage),
+            ("Built-in Browser", BrowserLabPage),
+            ("Real Chrome + Extension", ChromeCompanionPage),
             ("JavaScript Lab", JavaScriptLabPage),
             ("Automation Center", AutomationCenterPage),
             ("Security Analyzer", SecurityAnalyzerPage),
@@ -733,7 +733,7 @@ class MainWindow(QMainWindow):
             page = page_class()
             self.workspace_pages[name] = page
             self.stack.addWidget(page)
-        self.browser_lab_page = self.workspace_pages["Browser Lab"]
+        self.browser_lab_page = self.workspace_pages["Built-in Browser"]
 
         self.nav.currentRowChanged.connect(self.change_page)
         content_layout.addWidget(self.stack, 1)
@@ -786,8 +786,8 @@ class MainWindow(QMainWindow):
             page = self.workspace_pages.get(item.text())
             if page is not None:
                 refreshers = {
-                    "Browser Lab": ("refresh_tabs",),
-                    "Chrome Companion": ("refresh_status",),
+                    "Built-in Browser": ("refresh_tabs",),
+                    "Real Chrome + Extension": ("refresh_status",),
                     "JavaScript Lab": ("load_snippets",),
                     "Automation Center": ("refresh_history",),
                     "Projects": ("refresh_scope", "refresh_projects"),
@@ -813,7 +813,7 @@ class MainWindow(QMainWindow):
         health = self._get_json(HEALTH_URL)
         if health and health.get("status") == "ok":
             self.backend_card.update_value("Running", f"v{health.get('version', '3.3')} · 127.0.0.1:8890")
-            self.browser_card.update_value("Available", "Backend is responding; browser starts on demand.")
+            self.browser_card.update_value("Available", "Separate VibeSec browser is ready to launch; your regular Chrome is independent.")
         elif self.supervisor.is_managed_running():
             self.backend_card.update_value("Starting", "Process is running; waiting for the health endpoint.")
             self.browser_card.update_value("Waiting", "Waiting for backend health.")
@@ -822,7 +822,7 @@ class MainWindow(QMainWindow):
             self.browser_card.update_value("Offline", "Resolve the backend startup error before launching Browser Lab.")
         else:
             self.backend_card.update_value("Stopped", "Local service · 127.0.0.1:8890")
-            self.browser_card.update_value("Offline", "Start VibeSec to make Browser Lab available.")
+            self.browser_card.update_value("Offline", "Start VibeSec to make the separate built-in browser available.")
 
         ai = self._get_json("http://127.0.0.1:8888/health")
         if ai:
