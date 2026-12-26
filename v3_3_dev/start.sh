@@ -6,7 +6,7 @@ cd "$ROOT"
 PYTHON="$ROOT/.venv/bin/python"
 
 if [ ! -x "$PYTHON" ]; then
-  echo "VibeSec v3.3 is not set up yet. Run ./setup.sh first."
+  echo "VibeSec v3.3 is not set up yet. Run bash setup.sh first."
   exit 1
 fi
 
