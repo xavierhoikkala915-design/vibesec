@@ -19,6 +19,8 @@ from .config import (
     CONFIG_DIR, EVIDENCE_DIR, HOST, MAX_BODY_BYTES, PORT, TOKEN_FILE, V32_CHAT_URL,
 )
 from .scope import ScopeError, ScopeManager
+from .reports import export_findings
+from .store import Store
 
 
 def _load_or_create_token() -> str:
@@ -46,6 +48,7 @@ LOCAL_TOKEN = _load_or_create_token()
 BROWSER = BrowserWorker(SCOPE)
 EVENTS = BROWSER._emit
 WORKFLOWS = WorkflowRunner(BROWSER, SCOPE, EVENTS)
+STORE = Store()
 
 
 def _call_v32_chat(payload: dict) -> dict:
@@ -181,6 +184,16 @@ class V33Handler(BaseHTTPRequestHandler):
             if path == "/api/browser/events":
                 limit = parse_qs(parsed.query).get("limit", ["100"])[0]
                 return self._json({"events": BROWSER.call("events", int(limit))})
+            if path == "/api/browser/storage":
+                return self._json(BROWSER.call("storage"))
+            if path == "/api/browser/security":
+                return self._json(BROWSER.call("security"))
+            if path == "/api/projects":
+                return self._json({"projects": STORE.projects()})
+            if path == "/api/findings":
+                return self._json({"findings": STORE.findings()})
+            if path == "/api/workflows":
+                return self._json({"workflows": STORE.workflows()})
             if path == "/api/browser/inspect":
                 return self._json(BROWSER.call("inspect"))
             if path == "/api/hud/modes":
@@ -242,7 +255,14 @@ class V33Handler(BaseHTTPRequestHandler):
                 return self._json(BROWSER.call("stop"))
             if path == "/api/workflow/run":
                 result = WORKFLOWS.run(data.get("steps"), approved=data.get("approved") is True)
+                STORE.add_workflow(result)
                 return self._json(result)
+            if path == "/api/workflow/pause":
+                WORKFLOWS.pause()
+                return self._json({"status": "pause requested"})
+            if path == "/api/workflow/resume":
+                WORKFLOWS.resume()
+                return self._json({"status": "resume requested"})
             if path == "/api/workflow/stop":
                 WORKFLOWS.stop()
                 return self._json({"status": "stop requested"})
@@ -278,6 +298,26 @@ class V33Handler(BaseHTTPRequestHandler):
                     payload["custom_img"] = data["image_b64"]
                 reply = _call_v32_chat(payload)
                 return self._json({"reply": reply.get("reply", ""), "provider": reply.get("provider", "v3.2 AI backend")})
+            if path == "/api/project/add":
+                origin = SCOPE.require(str(data.get("origin", "")))
+                project = STORE.add_project(str(data.get("name", "")), origin)
+                EVENTS("project", "Created a project linked to an in-scope origin.", project=project["name"], origin=origin)
+                return self._json({"project": project})
+            if path == "/api/findings/add":
+                payload = data.get("finding", {})
+                if not isinstance(payload, dict):
+                    return self._error("Finding must be a JSON object.")
+                finding_url = str(payload.get("url", "")).strip()
+                if finding_url:
+                    SCOPE.require(finding_url)
+                finding = STORE.add_finding(payload)
+                EVENTS("finding", "Saved a finding for researcher verification.", title=finding["title"], severity=finding["severity"])
+                return self._json({"finding": finding})
+            if path == "/api/report/export":
+                format_name = str(data.get("format", "markdown"))
+                report = export_findings(STORE.findings(), format_name)
+                EVENTS("report", "Exported a local findings report.", path=report["path"], count=report["count"])
+                return self._json(report)
             if path == "/api/extension/attach":
                 page = data.get("page", {})
                 if not isinstance(page, dict):
