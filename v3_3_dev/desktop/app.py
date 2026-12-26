@@ -21,6 +21,32 @@ APP_URL = "http://127.0.0.1:8890"
 HEALTH_URL = APP_URL + "/api/health"
 
 
+def _local_token() -> str:
+    config_home = Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config")))
+    token_file = config_home / "vibesec-v33" / "local.token"
+    try:
+        token = token_file.read_text(encoding="utf-8").strip()
+        return token if len(token) >= 32 else ""
+    except OSError:
+        return ""
+
+
+def _request_json(url: str, timeout: float = 0.8) -> dict | None:
+    headers = {"Accept": "application/json"}
+    if url.startswith(APP_URL + "/api/"):
+        token = _local_token()
+        if token:
+            headers["X-VibeSec-Token"] = token
+    try:
+        request = urllib.request.Request(url, headers=headers)
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            import json
+            value = json.loads(response.read(256_000).decode("utf-8"))
+            return value if isinstance(value, dict) else None
+    except (urllib.error.URLError, TimeoutError, ValueError, OSError):
+        return None
+
+
 class BackendSupervisor(QObject):
     output = Signal(str)
     state_changed = Signal(str, str)
@@ -36,20 +62,33 @@ class BackendSupervisor(QObject):
             return
         python = ROOT / ".venv" / "bin" / "python"
         if not python.is_file():
-            self.state_changed.emit("Error", "Run bash setup.sh in v3_3_dev first.")
+            detail = f"VibeSec Python environment is missing: {python}. Run bash setup.sh in v3_3_dev first."
+            self.state_changed.emit("Error", detail)
+            self.output.emit(detail)
+            return
+        if not (ROOT / "vibesec_v33" / "__main__.py").is_file():
+            detail = "The v3.3 backend package is missing. Update the v3.4 branch and check the v3_3_dev folder."
+            self.state_changed.emit("Error", detail)
+            self.output.emit(detail)
+            return
+        existing = _request_json(HEALTH_URL)
+        if existing and existing.get("status") == "ok":
+            self.state_changed.emit("Running", "An existing VibeSec backend is already responding. Connected without launching a duplicate process.")
             return
         process = QProcess(self)
         process.setWorkingDirectory(str(ROOT))
         env = process.processEnvironment()
         env.insert("VIBESEC_V33_HOST", "127.0.0.1")
         env.insert("VIBESEC_V33_PORT", "8890")
+        env.insert("PYTHONUNBUFFERED", "1")
+        env.insert("PYTHONIOENCODING", "utf-8")
         process.setProcessEnvironment(env)
         process.setProgram(str(python))
-        process.setArguments(["-m", "vibesec_v33"])
+        process.setArguments(["-u", "-m", "vibesec_v33"])
         process.readyReadStandardOutput.connect(lambda: self._read(process, False))
         process.readyReadStandardError.connect(lambda: self._read(process, True))
-        process.started.connect(lambda: self.state_changed.emit("Starting", "Backend process started; waiting for health check."))
-        process.errorOccurred.connect(lambda error: self.state_changed.emit("Error", f"Backend process error: {error}"))
+        process.started.connect(lambda: self.state_changed.emit("Starting", "Backend process launched. Waiting for authenticated health check."))
+        process.errorOccurred.connect(lambda error: self._on_process_error(process, error))
         process.finished.connect(self._on_finished)
         self.process = process
         self.state_changed.emit("Starting", "Launching the existing v3.3 backend...")
@@ -61,12 +100,24 @@ class BackendSupervisor(QObject):
         if text:
             self.output.emit(text)
 
+    def _on_process_error(self, process: QProcess, error) -> None:
+        detail = process.errorString() or str(error)
+        self.output.emit("Backend process error: " + detail)
+        self.state_changed.emit("Error", "Could not start or manage the backend process: " + detail)
+
     def _on_finished(self, code: int, status: QProcess.ExitStatus) -> None:
-        self.state_changed.emit("Stopped", f"Backend exited (code {code}).")
+        if code == 0 and status == QProcess.ExitStatus.NormalExit:
+            self.state_changed.emit("Stopped", "Backend exited cleanly (code 0).")
+        else:
+            self.state_changed.emit("Failed", f"Backend exited unexpectedly (code {code}, status {status}). Check the activity log for the startup error.")
 
     def stop(self) -> None:
         if not self.process or self.process.state() == QProcess.ProcessState.NotRunning:
-            self.state_changed.emit("Stopped", "Backend is not running under this desktop session.")
+            existing = _request_json(HEALTH_URL)
+            if existing and existing.get("status") == "ok":
+                self.state_changed.emit("Running", "This backend was started outside Desktop. It is left running; stop it from the terminal that launched it.")
+            else:
+                self.state_changed.emit("Stopped", "Backend is not running.")
             return
         self.state_changed.emit("Stopping", "Sending a graceful stop request...")
         self.process.terminate()
@@ -272,13 +323,7 @@ class MainWindow(QMainWindow):
         self.append_log(detail)
 
     def _get_json(self, url: str) -> dict | None:
-        try:
-            request = urllib.request.Request(url, headers={"Accept": "application/json"})
-            with urllib.request.urlopen(request, timeout=0.8) as response:
-                import json
-                return json.loads(response.read(256_000).decode("utf-8"))
-        except (urllib.error.URLError, TimeoutError, ValueError, OSError):
-            return None
+        return _request_json(url)
 
     def refresh_health(self) -> None:
         health = self._get_json(HEALTH_URL)
