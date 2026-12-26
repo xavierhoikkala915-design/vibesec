@@ -1,0 +1,1059 @@
+from __future__ import annotations
+
+import json
+import os
+import platform
+import subprocess
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+from typing import Callable
+
+from PySide6.QtCore import QThread, QTimer, Signal, QUrl
+from PySide6.QtGui import QDesktopServices
+from PySide6.QtWidgets import (
+    QApplication, QCheckBox, QComboBox, QFileDialog, QFormLayout, QFrame,
+    QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QPlainTextEdit,
+    QVBoxLayout, QWidget,
+)
+
+ROOT = Path(__file__).resolve().parents[1]
+APP_URL = "http://127.0.0.1:8890"
+CONFIG_DIR = Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config"))) / "vibesec-v33"
+DATA_DIR = Path(os.environ.get("XDG_DATA_HOME", str(Path.home() / ".local/share"))) / "vibesec-v33"
+EVIDENCE_DIR = Path(os.environ.get("VIBESEC_V33_EVIDENCE", str(Path.home() / "VibeSec_Evidence" / "v3.3"))).expanduser()
+
+
+def _token() -> str:
+    try:
+        value = (CONFIG_DIR / "local.token").read_text(encoding="utf-8").strip()
+        return value if len(value) >= 32 else ""
+    except OSError:
+        return ""
+
+
+def _api_call(method: str, path: str, payload: dict | None = None, timeout: float = 10.0) -> dict:
+    import json as json_module
+
+    token = _token()
+    if len(token) < 32:
+        raise RuntimeError("VibeSec local pairing token is missing. Start the v3.3 backend from Desktop first.")
+    headers = {"Accept": "application/json", "X-VibeSec-Token": token}
+    data = None
+    if method == "POST":
+        data = json_module.dumps(payload or {}).encode("utf-8")
+        headers["Content-Type"] = "application/json"
+    request = urllib.request.Request(APP_URL + path, data=data, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            value = json_module.loads(response.read(2 * 1024 * 1024).decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        detail = exc.read(4000).decode("utf-8", errors="replace")
+        try:
+            detail = json_module.loads(detail).get("error", detail)
+        except Exception:
+            pass
+        raise RuntimeError(f"VibeSec API returned HTTP {exc.code}: {detail}") from exc
+    except (urllib.error.URLError, TimeoutError, ValueError, OSError) as exc:
+        raise RuntimeError(f"Could not contact VibeSec at 127.0.0.1:8890: {exc}") from exc
+    if not isinstance(value, dict):
+        raise RuntimeError("VibeSec returned an unexpected response.")
+    return value
+
+
+class ApiWorker(QThread):
+    succeeded = Signal(object)
+    failed = Signal(str)
+
+    def __init__(self, method: str, path: str, payload: dict | None, timeout: float):
+        super().__init__()
+        self.method = method
+        self.path = path
+        self.payload = payload
+        self.timeout = timeout
+
+    def run(self) -> None:
+        try:
+            self.succeeded.emit(_api_call(self.method, self.path, self.payload, self.timeout))
+        except Exception as exc:
+            self.failed.emit(str(exc))
+
+
+class ProcessWorker(QThread):
+    succeeded = Signal(str)
+    failed = Signal(str)
+
+    def __init__(self, arguments: list[str], cwd: Path, timeout: int = 120):
+        super().__init__()
+        self.arguments = arguments
+        self.cwd = cwd
+        self.timeout = timeout
+
+    def run(self) -> None:
+        try:
+            completed = subprocess.run(
+                self.arguments,
+                cwd=str(self.cwd),
+                shell=False,
+                capture_output=True,
+                text=True,
+                timeout=self.timeout,
+                check=False,
+            )
+            output = (completed.stdout or "") + (completed.stderr or "")
+            output = output.strip() or "(No output.)"
+            self.succeeded.emit(f"$ {' '.join(self.arguments)}\nExit code: {completed.returncode}\n\n{output}")
+        except subprocess.TimeoutExpired:
+            self.failed.emit(f"Diagnostic timed out after {self.timeout} seconds.")
+        except OSError as exc:
+            self.failed.emit(f"Could not start diagnostic: {exc}")
+
+
+class WorkspacePage(QWidget):
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self._api_workers: set[ApiWorker] = set()
+        self._process_workers: set[ProcessWorker] = set()
+
+    def api(self, method: str, path: str, payload: dict | None = None,
+            success: Callable[[dict], None] | None = None,
+            failure: Callable[[str], None] | None = None, timeout: float = 10.0) -> None:
+        worker = ApiWorker(method, path, payload, timeout)
+        self._api_workers.add(worker)
+        if success:
+            worker.succeeded.connect(success)
+        if failure:
+            worker.failed.connect(failure)
+        worker.finished.connect(lambda worker=worker: self._api_workers.discard(worker))
+        worker.start()
+
+    def run_diagnostic(self, arguments: list[str], cwd: Path, output: QPlainTextEdit,
+                       status: QLabel, timeout: int = 120) -> None:
+        worker = ProcessWorker(arguments, cwd, timeout)
+        self._process_workers.add(worker)
+        worker.succeeded.connect(lambda value: (output.setPlainText(value), status.setText("Diagnostic completed.")))
+        worker.failed.connect(lambda value: (output.setPlainText(value), status.setText("Diagnostic failed.")))
+        worker.finished.connect(lambda worker=worker: self._process_workers.discard(worker))
+        status.setText("Running fixed diagnostic...")
+        worker.start()
+
+    @staticmethod
+    def heading(text: str) -> QLabel:
+        label = QLabel(text)
+        label.setObjectName("sectionTitle")
+        return label
+
+    @staticmethod
+    def muted(text: str) -> QLabel:
+        label = QLabel(text)
+        label.setObjectName("muted")
+        label.setWordWrap(True)
+        return label
+
+    @staticmethod
+    def output_box(placeholder: str = "Results will appear here.") -> QPlainTextEdit:
+        widget = QPlainTextEdit()
+        widget.setReadOnly(True)
+        widget.setPlaceholderText(placeholder)
+        widget.setMinimumHeight(150)
+        return widget
+
+    @staticmethod
+    def confirm(parent: QWidget, title: str, message: str) -> bool:
+        answer = QMessageBox.question(
+            parent, title, message,
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        return answer == QMessageBox.StandardButton.Yes
+
+
+class AIStudioPage(WorkspacePage):
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        root = QVBoxLayout(self)
+        root.addWidget(self.muted("Chat with the existing VibeSec AI bridge. AI responses require the v3.2 service on 127.0.0.1:8888 and a configured provider key. Council mode requests the multi-provider Council."))
+        mode_row = QHBoxLayout()
+        mode_row.addWidget(QLabel("Assistant mode"))
+        self.mode = QComboBox()
+        self.mode.addItem("Pentest Assistant", "pentest")
+        self.mode.addItem("Browser Co-Pilot", "browser")
+        self.mode.addItem("Code Helper", "code")
+        self.mode.addItem("Findings & Reports", "findings")
+        self.mode.addItem("AI Council", "council")
+        mode_row.addWidget(self.mode, 1)
+        self.send_button = QPushButton("Send to AI")
+        self.send_button.setObjectName("primaryButton")
+        self.send_button.clicked.connect(self.send_prompt)
+        mode_row.addWidget(self.send_button)
+        root.addLayout(mode_row)
+        root.addWidget(self.heading("Conversation"))
+        self.conversation = self.output_box("AI replies will appear here.")
+        root.addWidget(self.conversation, 1)
+        root.addWidget(self.heading("Your message"))
+        self.prompt = QPlainTextEdit()
+        self.prompt.setPlaceholderText("Ask VibeSec to explain a finding, review code, analyze a page summary, or help plan an authorized test...")
+        self.prompt.setMaximumHeight(120)
+        root.addWidget(self.prompt)
+        self.status = self.muted("Ready. The v3.2 AI bridge must be running.")
+        root.addWidget(self.status)
+
+    def send_prompt(self) -> None:
+        prompt = self.prompt.toPlainText().strip()
+        if not prompt:
+            self.status.setText("Enter a message first.")
+            return
+        mode = str(self.mode.currentData() or "pentest")
+        self.send_button.setEnabled(False)
+        self.status.setText("Waiting for the v3.2 AI bridge...")
+        self.api(
+            "POST", "/api/assistant",
+            {"prompt": prompt, "mode": mode, "provider": "council" if mode == "council" else "auto", "history": []},
+            success=lambda result: self._reply(result, prompt),
+            failure=self._error,
+            timeout=70.0,
+        )
+
+    def _reply(self, result: dict, prompt: str) -> None:
+        reply = str(result.get("reply") or "(No reply returned.)")
+        provider = str(result.get("provider") or "VibeSec AI")
+        current = self.conversation.toPlainText()
+        entry = f"You:\n{prompt}\n\nVibeSec ({provider}):\n{reply}\n\n" + ("—" * 48) + "\n\n"
+        self.conversation.setPlainText(current + entry)
+        self.conversation.verticalScrollBar().setValue(self.conversation.verticalScrollBar().maximum())
+        self.prompt.clear()
+        self.send_button.setEnabled(True)
+        self.status.setText(f"Response received from {provider}.")
+
+    def _error(self, message: str) -> None:
+        self.send_button.setEnabled(True)
+        self.status.setText("AI request failed: " + message)
+
+
+class ChromeCompanionPage(WorkspacePage):
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        root = QVBoxLayout(self)
+        root.addWidget(self.muted("Connect the separately installed VibeSec Chrome Companion extension to one real Chrome tab. The extension uses user-invoked activeTab permissions; it does not silently control every tab."))
+        root.addWidget(self.heading("Pairing"))
+        row = QHBoxLayout()
+        self.copy_token_button = QPushButton("Copy local pairing token")
+        self.copy_token_button.setObjectName("primaryButton")
+        self.copy_token_button.clicked.connect(self.copy_token)
+        self.open_extensions_button = QPushButton("Open Chrome Extensions")
+        self.open_extensions_button.clicked.connect(lambda: __import__("webbrowser").open("chrome://extensions"))
+        self.refresh_button = QPushButton("Refresh connection")
+        self.refresh_button.clicked.connect(self.refresh_status)
+        row.addWidget(self.copy_token_button)
+        row.addWidget(self.open_extensions_button)
+        row.addWidget(self.refresh_button)
+        root.addLayout(row)
+        root.addWidget(self.heading("Connection status"))
+        self.status = self.muted("Not checked yet.")
+        root.addWidget(self.status)
+        self.attached = self.output_box("No Chrome tab attached yet.")
+        root.addWidget(self.attached, 1)
+        root.addWidget(self.heading("Setup"))
+        instructions = (
+            "1. Open chrome://extensions and enable Developer mode.\n"
+            "2. Load unpacked from the repository folder: v3_3_dev/extension.\n"
+            "3. Open the VibeSec Companion side panel and paste the pairing token copied above.\n"
+            "4. In regular Chrome, visit an origin you have explicitly added to Scope Manager.\n"
+            "5. Invoke the extension and choose Attach / inspect this tab.\n"
+            "6. Return here and press Refresh connection. Keep the extension side panel open for queued JavaScript."
+        )
+        root.addWidget(self.muted(instructions))
+        root.addWidget(self.muted("The pairing token is copied only after you request it. Do not share it or paste it into a webpage."))
+
+    def copy_token(self) -> None:
+        self.api("GET", "/api/extension/pairing", success=self._copy_token_ready, failure=lambda err: self.status.setText(err))
+
+    def _copy_token_ready(self, result: dict) -> None:
+        token = str(result.get("token") or "")
+        if len(token) < 32:
+            self.status.setText("The backend did not return a valid local pairing token.")
+            return
+        QApplication.clipboard().setText(token)
+        self.status.setText("Pairing token copied to the clipboard. Paste it only into the VibeSec Companion extension side panel.")
+
+    def refresh_status(self) -> None:
+        self.api("GET", "/api/extension/context", success=self._show_context, failure=lambda err: self.status.setText(err))
+
+    def _show_context(self, result: dict) -> None:
+        page = result.get("page")
+        if not isinstance(page, dict):
+            self.status.setText("Extension is not attached to a Chrome tab yet.")
+            self.attached.setPlainText("No real Chrome tab has been attached.\n\nLoad and pair the extension, add the target origin to Scope Manager, then invoke Attach / inspect this tab.")
+            return
+        self.status.setText("Chrome Companion attached.")
+        self.attached.setPlainText(json.dumps(page, indent=2, ensure_ascii=False))
+
+
+class JavaScriptLabPage(WorkspacePage):
+    DEFAULT_SOURCE = """(() => ({
+  title: document.title,
+  url: location.href,
+  headings: Array.from(document.querySelectorAll('h1,h2,h3'))
+    .slice(0, 20)
+    .map((element) => (element.innerText || '').trim())
+}))()"""
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        root = QVBoxLayout(self)
+        root.addWidget(self.muted("Review scripts before execution. Isolated Chromium and attached real Chrome are separate targets. All execution requires an explicit confirmation, and the backend enforces Scope Manager for the attached origin."))
+        controls = QHBoxLayout()
+        self.run_isolated = QPushButton("Run in isolated Chromium")
+        self.run_isolated.setObjectName("primaryButton")
+        self.run_isolated.clicked.connect(self.execute_isolated)
+        self.run_chrome = QPushButton("Run in attached Chrome")
+        self.run_chrome.clicked.connect(self.execute_chrome)
+        controls.addWidget(self.run_isolated)
+        controls.addWidget(self.run_chrome)
+        root.addLayout(controls)
+        self.source = QPlainTextEdit()
+        self.source.setPlainText(self.DEFAULT_SOURCE)
+        self.source.setMinimumHeight(210)
+        root.addWidget(self.source, 2)
+        snippet_row = QHBoxLayout()
+        self.snippet_name = QLineEdit()
+        self.snippet_name.setPlaceholderText("Snippet name")
+        self.snippet_select = QComboBox()
+        self.snippet_select.addItem("Choose saved snippet", "")
+        self.save_snippet = QPushButton("Save snippet")
+        self.save_snippet.clicked.connect(self.save_current_snippet)
+        self.load_snippet = QPushButton("Load")
+        self.load_snippet.clicked.connect(self.load_selected_snippet)
+        self.delete_snippet = QPushButton("Delete")
+        self.delete_snippet.clicked.connect(self.delete_selected_snippet)
+        self.refresh_snippets = QPushButton("Refresh library")
+        self.refresh_snippets.clicked.connect(self.load_snippets)
+        snippet_row.addWidget(self.snippet_name, 1)
+        snippet_row.addWidget(self.snippet_select, 1)
+        snippet_row.addWidget(self.save_snippet)
+        snippet_row.addWidget(self.load_snippet)
+        snippet_row.addWidget(self.delete_snippet)
+        snippet_row.addWidget(self.refresh_snippets)
+        root.addLayout(snippet_row)
+        self.result = self.output_box("Execution results appear here.")
+        root.addWidget(self.result, 2)
+        self.status = self.muted("Ready.")
+        root.addWidget(self.status)
+        self._pending_command = ""
+        self._poll_count = 0
+        self._poll_timer = QTimer(self)
+        self._poll_timer.timeout.connect(self.poll_chrome_command)
+        self.load_snippets()
+
+    def execute_isolated(self) -> None:
+        source = self.source.toPlainText()
+        if not source.strip():
+            self.status.setText("Enter JavaScript first.")
+            return
+        if not self.confirm(self, "Confirm JavaScript execution", "Run this exact script in the currently scoped isolated Chromium page?\n\nReview the code first. It may change the page state."):
+            return
+        self.run_isolated.setEnabled(False)
+        self.status.setText("Executing in isolated Chromium...")
+        self.api("POST", "/api/browser/js", {"source": source, "approved": True},
+                 success=lambda result: self._execution_done(result.get("result")),
+                 failure=self._execution_failed, timeout=60.0)
+
+    def _execution_done(self, result) -> None:
+        self.run_isolated.setEnabled(True)
+        self.result.setPlainText(json.dumps(result, indent=2, ensure_ascii=False, default=str))
+        self.status.setText("Isolated Chromium execution completed.")
+
+    def _execution_failed(self, message: str) -> None:
+        self.run_isolated.setEnabled(True)
+        self.status.setText("Execution failed: " + message)
+        self.result.setPlainText(message)
+
+    def execute_chrome(self) -> None:
+        source = self.source.toPlainText()
+        if not source.strip():
+            self.status.setText("Enter JavaScript first.")
+            return
+        if not self.confirm(self, "Confirm real Chrome execution", "Run this exact script in the attached real Chrome tab?\n\nIt runs in the page's MAIN JavaScript context and may read or change page state. Only continue on a target you are authorized to test."):
+            return
+        self.run_chrome.setEnabled(False)
+        self.status.setText("Queueing approved JavaScript for Chrome Companion...")
+        self.api("POST", "/api/extension/execute", {"source": source, "approved": True},
+                 success=self._chrome_queued, failure=self._chrome_failed, timeout=10.0)
+
+    def _chrome_queued(self, result: dict) -> None:
+        command_id = str(result.get("id") or "")
+        if not command_id:
+            self._chrome_failed("The backend did not return a command ID.")
+            return
+        self._pending_command = command_id
+        self._poll_count = 0
+        self.status.setText("Waiting for Chrome Companion. Keep its side panel open.")
+        self._poll_timer.start(900)
+
+    def poll_chrome_command(self) -> None:
+        if not self._pending_command:
+            self._poll_timer.stop()
+            return
+        self._poll_count += 1
+        path = "/api/extension/command/status?id=" + urllib.parse.quote(self._pending_command, safe="")
+        self.api("GET", path, success=self._chrome_status, failure=self._chrome_failed, timeout=5.0)
+        if self._poll_count >= 45:
+            self._poll_timer.stop()
+            self._chrome_failed("Timed out waiting for Chrome Companion. Check that its side panel is open and the target tab is still attached.")
+
+    def _chrome_status(self, result: dict) -> None:
+        status = str(result.get("status") or "unknown")
+        if status in {"pending", "running"}:
+            self.status.setText("Chrome Companion status: " + status + ". Waiting...")
+            return
+        self._poll_timer.stop()
+        self._pending_command = ""
+        self.run_chrome.setEnabled(True)
+        if status == "completed":
+            self.result.setPlainText(json.dumps(result.get("result"), indent=2, ensure_ascii=False, default=str))
+            self.status.setText("JavaScript completed in attached Chrome.")
+        else:
+            error = str(result.get("error") or status)
+            self.result.setPlainText(error)
+            self.status.setText("Chrome execution failed: " + error)
+
+    def _chrome_failed(self, message: str) -> None:
+        self._poll_timer.stop()
+        self._pending_command = ""
+        self.run_chrome.setEnabled(True)
+        self.status.setText("Chrome Companion error: " + message)
+        self.result.setPlainText(message)
+
+    def load_snippets(self) -> None:
+        self.api("GET", "/api/snippets", success=self._populate_snippets,
+                 failure=lambda err: self.status.setText("Snippet library unavailable: " + err))
+
+    def _populate_snippets(self, result: dict) -> None:
+        selected = self.snippet_select.currentData()
+        self.snippet_select.clear()
+        self.snippet_select.addItem("Choose saved snippet", "")
+        for item in result.get("snippets", []):
+            self.snippet_select.addItem(str(item.get("name") or "Unnamed"), str(item.get("id") or ""))
+        if selected:
+            index = self.snippet_select.findData(selected)
+            if index >= 0:
+                self.snippet_select.setCurrentIndex(index)
+
+    def save_current_snippet(self) -> None:
+        name = self.snippet_name.text().strip()
+        source = self.source.toPlainText()
+        if not name or not source.strip():
+            self.status.setText("Enter both a snippet name and JavaScript.")
+            return
+        if not self.confirm(self, "Save snippet", "Save this code to the local VibeSec snippet library? Confirm that it contains no passwords, API keys, session tokens, or other secrets."):
+            return
+        self.api("POST", "/api/snippets/add",
+                 {"name": name, "source": source, "description": "Saved from VibeSec Desktop.", "language": "javascript"},
+                 success=lambda result: (self.status.setText("Snippet saved locally."), self.load_snippets()),
+                 failure=lambda err: self.status.setText("Could not save snippet: " + err))
+
+    def load_selected_snippet(self) -> None:
+        snippet_id = str(self.snippet_select.currentData() or "")
+        if not snippet_id:
+            self.status.setText("Choose a saved snippet first.")
+            return
+        self.api("GET", "/api/snippets", success=lambda result: self._load_snippet_result(result, snippet_id),
+                 failure=lambda err: self.status.setText(err))
+
+    def _load_snippet_result(self, result: dict, snippet_id: str) -> None:
+        item = next((row for row in result.get("snippets", []) if str(row.get("id")) == snippet_id), None)
+        if not item:
+            self.status.setText("That snippet was not found.")
+            return
+        self.snippet_name.setText(str(item.get("name") or ""))
+        self.source.setPlainText(str(item.get("source") or ""))
+        self.status.setText("Snippet loaded. Review it before execution.")
+
+    def delete_selected_snippet(self) -> None:
+        snippet_id = str(self.snippet_select.currentData() or "")
+        if not snippet_id:
+            self.status.setText("Choose a saved snippet first.")
+            return
+        if not self.confirm(self, "Delete snippet", "Delete the selected local JavaScript snippet?"):
+            return
+        self.api("POST", "/api/snippets/delete", {"id": snippet_id},
+                 success=lambda result: (self.status.setText("Snippet deleted."), self.load_snippets()),
+                 failure=lambda err: self.status.setText(err))
+
+
+class AutomationCenterPage(WorkspacePage):
+    DEFAULT_WORKFLOW = """[
+  {"type": "inspect"},
+  {"type": "wait", "milliseconds": 500},
+  {"type": "screenshot"}
+]"""
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        root = QVBoxLayout(self)
+        root.addWidget(self.muted("Build bounded browser workflows using navigate, click, fill, wait, inspect, and screenshot steps. Maximum 25 steps and 5 minutes. Navigation must use an origin already authorized in Scope Manager."))
+        buttons = QHBoxLayout()
+        self.run_button = QPushButton("Review & Run Workflow")
+        self.run_button.setObjectName("primaryButton")
+        self.run_button.clicked.connect(self.run_workflow)
+        self.pause_button = QPushButton("Pause")
+        self.pause_button.clicked.connect(lambda: self.control_workflow("pause"))
+        self.resume_button = QPushButton("Resume")
+        self.resume_button.clicked.connect(lambda: self.control_workflow("resume"))
+        self.stop_button = QPushButton("Stop")
+        self.stop_button.clicked.connect(lambda: self.control_workflow("stop"))
+        self.refresh_button = QPushButton("Refresh History")
+        self.refresh_button.clicked.connect(self.refresh_history)
+        for button in (self.run_button, self.pause_button, self.resume_button, self.stop_button, self.refresh_button):
+            buttons.addWidget(button)
+        root.addLayout(buttons)
+        self.editor = QPlainTextEdit()
+        self.editor.setPlainText(self.DEFAULT_WORKFLOW)
+        self.editor.setMinimumHeight(220)
+        root.addWidget(self.heading("Workflow JSON"))
+        root.addWidget(self.editor, 2)
+        self.status = self.muted("Review the steps before running.")
+        root.addWidget(self.status)
+        root.addWidget(self.heading("Run result / history"))
+        self.output = self.output_box()
+        root.addWidget(self.output, 2)
+        self.refresh_history()
+
+    def run_workflow(self) -> None:
+        try:
+            steps = json.loads(self.editor.toPlainText())
+        except json.JSONDecodeError as exc:
+            self.status.setText(f"Invalid JSON at line {exc.lineno}, column {exc.colno}: {exc.msg}")
+            return
+        if not isinstance(steps, list) or not steps:
+            self.status.setText("Workflow must be a non-empty JSON array.")
+            return
+        if len(steps) > 25:
+            self.status.setText("Workflow is limited to 25 steps.")
+            return
+        preview = json.dumps(steps, indent=2, ensure_ascii=False)
+        if not self.confirm(self, "Approve workflow", "Run these exact workflow steps in the active isolated browser?\n\n" + preview[:5000] + ("\n..." if len(preview) > 5000 else "")):
+            return
+        self.run_button.setEnabled(False)
+        self.status.setText("Workflow running. This may take several minutes...")
+        self.api("POST", "/api/workflow/run", {"steps": steps, "approved": True},
+                 success=self._workflow_done, failure=self._workflow_failed, timeout=320.0)
+
+    def _workflow_done(self, result: dict) -> None:
+        self.run_button.setEnabled(True)
+        self.output.setPlainText(json.dumps(result, indent=2, ensure_ascii=False, default=str))
+        self.status.setText(f"Workflow {result.get('status', 'finished')}: {result.get('completed_steps', 0)}/{result.get('total_steps', 0)} steps.")
+        self.refresh_history()
+
+    def _workflow_failed(self, message: str) -> None:
+        self.run_button.setEnabled(True)
+        self.status.setText("Workflow error: " + message)
+        self.output.setPlainText(message)
+
+    def control_workflow(self, action: str) -> None:
+        self.api("POST", "/api/workflow/" + action, {},
+                 success=lambda result: self.status.setText(str(result.get("status") or action.capitalize())),
+                 failure=lambda err: self.status.setText(err))
+
+    def refresh_history(self) -> None:
+        self.api("GET", "/api/workflows", success=self._show_history,
+                 failure=lambda err: self.status.setText("History unavailable: " + err))
+
+    def _show_history(self, result: dict) -> None:
+        rows = result.get("workflows", [])
+        if not rows:
+            self.output.setPlainText("No workflow history yet.")
+            return
+        lines = []
+        for row in rows[:30]:
+            lines.append(f"{row.get('created_at', '')} · {row.get('status', '')} · {row.get('step_count', 0)} step(s)")
+            try:
+                detail = json.loads(row.get("result_json", "{}"))
+                lines.append(json.dumps(detail, indent=2, ensure_ascii=False)[:3000])
+            except Exception:
+                pass
+            lines.append("")
+        self.output.setPlainText("\n".join(lines))
+
+
+class SecurityAnalyzerPage(WorkspacePage):
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        root = QVBoxLayout(self)
+        root.addWidget(self.muted("Passive checks only in this workspace: inspect the active authorized browser page, review observed security headers/cookie flags, and view storage key names/attributes without collecting stored values."))
+        row = QHBoxLayout()
+        self.inspect_button = QPushButton("Inspect Active Page")
+        self.inspect_button.setObjectName("primaryButton")
+        self.inspect_button.clicked.connect(self.inspect_page)
+        self.headers_button = QPushButton("Passive Header Review")
+        self.headers_button.clicked.connect(self.review_headers)
+        self.storage_button = QPushButton("Storage Metadata")
+        self.storage_button.clicked.connect(self.review_storage)
+        for button in (self.inspect_button, self.headers_button, self.storage_button):
+            row.addWidget(button)
+        root.addLayout(row)
+        self.status = self.muted("Open an authorized page in Browser Lab first.")
+        root.addWidget(self.status)
+        self.output = self.output_box()
+        root.addWidget(self.output, 1)
+
+    def inspect_page(self) -> None:
+        self.status.setText("Inspecting the active isolated-browser page...")
+        self.api("GET", "/api/browser/inspect",
+                 success=lambda result: self._show_result("Page structure captured.", result),
+                 failure=self._error, timeout=30.0)
+
+    def review_headers(self) -> None:
+        self.status.setText("Reviewing observed response headers...")
+        self.api("GET", "/api/browser/security",
+                 success=lambda result: self._show_result("Passive review completed. Verify observations manually.", result),
+                 failure=self._error, timeout=30.0)
+
+    def review_storage(self) -> None:
+        self.status.setText("Reading storage key names and cookie attributes...")
+        self.api("GET", "/api/browser/storage",
+                 success=lambda result: self._show_result("Storage metadata captured. Stored values were not requested.", result),
+                 failure=self._error, timeout=30.0)
+
+    def _show_result(self, message: str, result: dict) -> None:
+        self.output.setPlainText(json.dumps(result, indent=2, ensure_ascii=False, default=str))
+        self.status.setText(message)
+
+    def _error(self, message: str) -> None:
+        self.output.setPlainText(message)
+        self.status.setText("Analyzer unavailable: " + message)
+
+
+class ProjectsPage(WorkspacePage):
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        root = QVBoxLayout(self)
+        root.addWidget(self.muted("Manage exact-origin authorization and local projects. A project can only be created for an origin already in Scope Manager. Existing project data remains in the v3.3 database."))
+        root.addWidget(self.heading("Scope Manager"))
+        scope_form = QHBoxLayout()
+        self.origin = QLineEdit()
+        self.origin.setPlaceholderText("https://your-authorized-lab.example")
+        self.scope_label = QLineEdit()
+        self.scope_label.setPlaceholderText("Engagement label")
+        self.scope_ack = QCheckBox("I own this origin or have explicit written authorization.")
+        root.addLayout(scope_form)
+        scope_form.addWidget(self.origin, 2)
+        scope_form.addWidget(self.scope_label, 1)
+        root.addWidget(self.scope_ack)
+        scope_actions = QHBoxLayout()
+        self.add_scope_button = QPushButton("Authorize & Add Origin")
+        self.add_scope_button.setObjectName("primaryButton")
+        self.add_scope_button.clicked.connect(self.add_scope)
+        self.refresh_scope_button = QPushButton("Refresh Scope")
+        self.refresh_scope_button.clicked.connect(self.refresh_scope)
+        scope_actions.addWidget(self.add_scope_button)
+        scope_actions.addWidget(self.refresh_scope_button)
+        scope_actions.addStretch(1)
+        root.addLayout(scope_actions)
+        self.scope_output = self.output_box("Authorized origins will appear here.")
+        self.scope_output.setMaximumHeight(110)
+        root.addWidget(self.scope_output)
+        root.addWidget(self.heading("Projects"))
+        create_row = QHBoxLayout()
+        self.project_name = QLineEdit()
+        self.project_name.setPlaceholderText("Project name")
+        self.project_origin = QComboBox()
+        self.project_origin.setMinimumWidth(260)
+        self.create_button = QPushButton("Create Project")
+        self.create_button.clicked.connect(self.create_project)
+        create_row.addWidget(self.project_name, 1)
+        create_row.addWidget(self.project_origin, 1)
+        create_row.addWidget(self.create_button)
+        root.addLayout(create_row)
+        self.projects_output = self.output_box("Saved projects will appear here.")
+        root.addWidget(self.projects_output, 1)
+        self.status = self.muted("Ready.")
+        root.addWidget(self.status)
+        self.refresh_scope()
+        self.refresh_projects()
+
+    def refresh_scope(self) -> None:
+        self.api("GET", "/api/scope", success=self._show_scope,
+                 failure=lambda err: self.status.setText("Scope unavailable: " + err))
+
+    def _show_scope(self, result: dict) -> None:
+        origins = result.get("origins", [])
+        lines = [str(item.get("origin", "")) + (" · " + str(item.get("label")) if item.get("label") else "") for item in origins]
+        self.scope_output.setPlainText("\n".join(lines) if lines else "No authorized origins yet.")
+        current = self.project_origin.currentData()
+        self.project_origin.clear()
+        self.project_origin.addItem("Choose an authorized origin", "")
+        for item in origins:
+            origin = str(item.get("origin") or "")
+            self.project_origin.addItem(origin, origin)
+        if current:
+            index = self.project_origin.findData(current)
+            if index >= 0:
+                self.project_origin.setCurrentIndex(index)
+
+    def add_scope(self) -> None:
+        origin = self.origin.text().strip()
+        if not origin:
+            self.status.setText("Enter an exact origin first.")
+            return
+        if not self.scope_ack.isChecked():
+            self.status.setText("Confirm ownership or written authorization before adding scope.")
+            return
+        if not self.confirm(self, "Confirm authorized scope", "Add this exact origin to VibeSec Scope Manager?\n\n" + origin):
+            return
+        self.api("POST", "/api/scope/add",
+                 {"origin": origin, "label": self.scope_label.text().strip(), "authorized": True},
+                 success=lambda result: (self.status.setText("Origin added to Scope Manager."), self.scope_ack.setChecked(False), self.refresh_scope()),
+                 failure=lambda err: self.status.setText("Could not add origin: " + err))
+
+    def refresh_projects(self) -> None:
+        self.api("GET", "/api/projects", success=self._show_projects,
+                 failure=lambda err: self.status.setText("Projects unavailable: " + err))
+
+    def _show_projects(self, result: dict) -> None:
+        rows = result.get("projects", [])
+        if not rows:
+            self.projects_output.setPlainText("No projects created yet.")
+            return
+        self.projects_output.setPlainText("\n\n".join(
+            f"{row.get('name', '')}\nOrigin: {row.get('origin', '')}\nStatus: {row.get('status', '')}\nCreated: {row.get('created_at', '')}"
+            for row in rows
+        ))
+
+    def create_project(self) -> None:
+        name = self.project_name.text().strip()
+        origin = str(self.project_origin.currentData() or "")
+        if not name or not origin:
+            self.status.setText("Enter a project name and choose an authorized origin.")
+            return
+        if not self.confirm(self, "Create project", f"Create this local VibeSec project?\n\n{name}\n{origin}"):
+            return
+        self.api("POST", "/api/project/add", {"name": name, "origin": origin},
+                 success=lambda result: (self.project_name.clear(), self.status.setText("Project created."), self.refresh_projects()),
+                 failure=lambda err: self.status.setText("Could not create project: " + err))
+
+
+class FindingsPage(WorkspacePage):
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        root = QVBoxLayout(self)
+        root.addWidget(self.muted("Record researcher observations and evidence. Findings are stored locally and default to needs verification; the desktop does not label unverified observations as confirmed vulnerabilities."))
+        form = QFormLayout()
+        self.title_input = QLineEdit()
+        self.title_input.setPlaceholderText("Finding title")
+        self.severity = QComboBox()
+        for value in ("info", "low", "medium", "high", "critical"):
+            self.severity.addItem(value.capitalize(), value)
+        self.project = QComboBox()
+        self.project.addItem("No project selected", "")
+        self.url_input = QLineEdit()
+        self.url_input.setPlaceholderText("Optional in-scope URL")
+        self.description = QPlainTextEdit()
+        self.description.setPlaceholderText("What did you observe? Separate verified facts from hypotheses.")
+        self.description.setMaximumHeight(85)
+        self.recommendation = QPlainTextEdit()
+        self.recommendation.setPlaceholderText("Suggested remediation or next verification step")
+        self.recommendation.setMaximumHeight(70)
+        form.addRow("Title", self.title_input)
+        form.addRow("Severity", self.severity)
+        form.addRow("Project", self.project)
+        form.addRow("URL", self.url_input)
+        form.addRow("Description", self.description)
+        form.addRow("Recommendation", self.recommendation)
+        root.addLayout(form)
+        row = QHBoxLayout()
+        self.save_button = QPushButton("Save Finding")
+        self.save_button.setObjectName("primaryButton")
+        self.save_button.clicked.connect(self.save_finding)
+        self.refresh_button = QPushButton("Refresh Findings")
+        self.refresh_button.clicked.connect(self.refresh)
+        row.addWidget(self.save_button)
+        row.addWidget(self.refresh_button)
+        row.addStretch(1)
+        root.addLayout(row)
+        self.status = self.muted("Ready.")
+        root.addWidget(self.status)
+        self.output = self.output_box("No findings loaded.")
+        root.addWidget(self.output, 1)
+        self.refresh()
+        self.load_projects()
+
+    def load_projects(self) -> None:
+        self.api("GET", "/api/projects", success=self._show_projects,
+                 failure=lambda err: self.status.setText("Project list unavailable: " + err))
+
+    def _show_projects(self, result: dict) -> None:
+        selected = self.project.currentData()
+        self.project.clear()
+        self.project.addItem("No project selected", "")
+        for row in result.get("projects", []):
+            self.project.addItem(str(row.get("name") or "Project"), str(row.get("id") or ""))
+        if selected:
+            index = self.project.findData(selected)
+            if index >= 0:
+                self.project.setCurrentIndex(index)
+
+    def save_finding(self) -> None:
+        title = self.title_input.text().strip()
+        if not title:
+            self.status.setText("Finding title is required.")
+            return
+        payload = {
+            "project_id": str(self.project.currentData() or ""),
+            "title": title,
+            "severity": str(self.severity.currentData() or "info"),
+            "confidence": "needs verification",
+            "status": "needs verification",
+            "url": self.url_input.text().strip(),
+            "description": self.description.toPlainText().strip(),
+            "evidence": {"source": "Researcher-entered from VibeSec Desktop"},
+            "recommendation": self.recommendation.toPlainText().strip(),
+        }
+        if not self.confirm(self, "Save finding", "Save this researcher-entered finding to the local VibeSec database with status 'needs verification'?"):
+            return
+        self.api("POST", "/api/findings/add", {"finding": payload},
+                 success=lambda result: self._saved(result),
+                 failure=lambda err: self.status.setText("Could not save finding: " + err))
+
+    def _saved(self, result: dict) -> None:
+        self.title_input.clear()
+        self.description.clear()
+        self.recommendation.clear()
+        self.status.setText("Finding saved locally as needs verification.")
+        self.refresh()
+
+    def refresh(self) -> None:
+        self.api("GET", "/api/findings", success=self._show_findings,
+                 failure=lambda err: self.status.setText("Findings unavailable: " + err))
+
+    def _show_findings(self, result: dict) -> None:
+        rows = result.get("findings", [])
+        if not rows:
+            self.output.setPlainText("No findings have been recorded.")
+            return
+        lines = []
+        for row in rows:
+            lines.append(f"[{str(row.get('severity', 'info')).upper()}] {row.get('title', '')}")
+            lines.append(f"Status: {row.get('status', '')} · Confidence: {row.get('confidence', '')}")
+            if row.get("url"):
+                lines.append("URL: " + str(row.get("url")))
+            lines.append(str(row.get("description", "")))
+            if row.get("recommendation"):
+                lines.append("Recommendation: " + str(row.get("recommendation")))
+            lines.append("Created: " + str(row.get("created_at", "")))
+            lines.append("")
+        self.output.setPlainText("\n".join(lines))
+
+
+class ReportsPage(WorkspacePage):
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        root = QVBoxLayout(self)
+        root.addWidget(self.muted("Export the findings already stored in VibeSec's local database. Reports are written to the configured evidence folder; no data is uploaded."))
+        row = QHBoxLayout()
+        self.format = QComboBox()
+        self.format.addItem("Markdown (.md)", "markdown")
+        self.format.addItem("JSON (.json)", "json")
+        self.format.addItem("HTML (.html)", "html")
+        self.export_button = QPushButton("Export Report")
+        self.export_button.setObjectName("primaryButton")
+        self.export_button.clicked.connect(self.export_report)
+        self.open_button = QPushButton("Open Report")
+        self.open_button.clicked.connect(self.open_report)
+        self.open_button.setEnabled(False)
+        row.addWidget(self.format)
+        row.addWidget(self.export_button)
+        row.addWidget(self.open_button)
+        row.addStretch(1)
+        root.addLayout(row)
+        self.status = self.muted("No report exported in this session.")
+        root.addWidget(self.status)
+        self.output = self.output_box("The exported report location will appear here.")
+        root.addWidget(self.output, 1)
+        self._last_path = ""
+
+    def export_report(self) -> None:
+        format_name = str(self.format.currentData() or "markdown")
+        if not self.confirm(self, "Export findings report", f"Export all saved findings as {format_name.upper()} to the local evidence folder?"):
+            return
+        self.export_button.setEnabled(False)
+        self.api("POST", "/api/report/export", {"format": format_name},
+                 success=self._exported, failure=self._export_failed, timeout=20.0)
+
+    def _exported(self, result: dict) -> None:
+        self.export_button.setEnabled(True)
+        self._last_path = str(result.get("path") or "")
+        count = result.get("count", 0)
+        self.output.setPlainText(f"Report exported.\nFormat: {result.get('format', '')}\nFindings: {count}\nPath: {self._last_path}")
+        self.status.setText(f"Export complete · {count} finding(s).")
+        self.open_button.setEnabled(bool(self._last_path and Path(self._last_path).is_file()))
+
+    def _export_failed(self, message: str) -> None:
+        self.export_button.setEnabled(True)
+        self.status.setText("Export failed: " + message)
+        self.output.setPlainText(message)
+
+    def open_report(self) -> None:
+        if self._last_path and Path(self._last_path).is_file():
+            QDesktopServices.openUrl(QUrl.fromLocalFile(self._last_path))
+        else:
+            self.status.setText("The report file is not available. Export a new report first.")
+
+
+class TerminalWorkspacePage(WorkspacePage):
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        root = QVBoxLayout(self)
+        root.addWidget(self.muted("Edit local text/code files and run fixed VibeSec diagnostics. This initial desktop build does not accept arbitrary shell commands; diagnostics use fixed argument lists with shell execution disabled."))
+        file_row = QHBoxLayout()
+        self.open_button = QPushButton("Open File")
+        self.open_button.clicked.connect(self.open_file)
+        self.save_button = QPushButton("Save File")
+        self.save_button.clicked.connect(self.save_file)
+        self.save_as_button = QPushButton("Save As")
+        self.save_as_button.clicked.connect(self.save_as)
+        self.open_folder_button = QPushButton("Open v3.3 Folder")
+        self.open_folder_button.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(ROOT))))
+        for button in (self.open_button, self.save_button, self.save_as_button, self.open_folder_button):
+            file_row.addWidget(button)
+        root.addLayout(file_row)
+        self.file_label = self.muted("No file open.")
+        root.addWidget(self.file_label)
+        self.editor = QPlainTextEdit()
+        self.editor.setPlaceholderText("Open a local text/code file to edit it here.")
+        root.addWidget(self.editor, 2)
+        root.addWidget(self.heading("Fixed diagnostics"))
+        diag_row = QHBoxLayout()
+        self.python_button = QPushButton("Python Version")
+        self.python_button.clicked.connect(self.check_python)
+        self.pip_button = QPushButton("Dependency Check")
+        self.pip_button.clicked.connect(self.check_dependencies)
+        self.test_button = QPushButton("Run v3.3 Tests")
+        self.test_button.clicked.connect(self.run_tests)
+        for button in (self.python_button, self.pip_button, self.test_button):
+            diag_row.addWidget(button)
+        root.addLayout(diag_row)
+        self.status = self.muted("Ready.")
+        root.addWidget(self.status)
+        self.terminal_output = self.output_box("Diagnostic output appears here.")
+        root.addWidget(self.terminal_output, 1)
+        self._current_file: Path | None = None
+
+    def open_file(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(self, "Open workspace file", str(ROOT), "Text and code files (*.py *.html *.js *.css *.json *.md *.txt *.yml *.yaml *.toml);;All files (*)")
+        if not path:
+            return
+        target = Path(path)
+        try:
+            if target.stat().st_size > 1_000_000:
+                raise ValueError("Files larger than 1 MB are not opened in the built-in editor.")
+            content = target.read_text(encoding="utf-8")
+        except Exception as exc:
+            self.status.setText("Could not open file: " + str(exc))
+            return
+        self._current_file = target
+        self.editor.setPlainText(content)
+        self.file_label.setText(str(target))
+        self.status.setText("File opened. Save writes only to the selected file.")
+
+    def save_file(self) -> None:
+        if self._current_file is None:
+            self.save_as()
+            return
+        if not self.confirm(self, "Save workspace file", "Write the editor contents to this file?\n\n" + str(self._current_file)):
+            return
+        try:
+            self._current_file.write_text(self.editor.toPlainText(), encoding="utf-8")
+            self.status.setText("File saved.")
+        except OSError as exc:
+            self.status.setText("Could not save file: " + str(exc))
+
+    def save_as(self) -> None:
+        path, _ = QFileDialog.getSaveFileName(self, "Save workspace file", str(ROOT / "new-file.txt"), "Text and code files (*.py *.html *.js *.css *.json *.md *.txt *.yml *.yaml *.toml);;All files (*)")
+        if not path:
+            return
+        target = Path(path)
+        if target.exists() and not self.confirm(self, "Overwrite file", "This file already exists. Replace its contents?\n\n" + str(target)):
+            return
+        try:
+            target.write_text(self.editor.toPlainText(), encoding="utf-8")
+            self._current_file = target
+            self.file_label.setText(str(target))
+            self.status.setText("File saved.")
+        except OSError as exc:
+            self.status.setText("Could not save file: " + str(exc))
+
+    def _python(self) -> str:
+        candidate = ROOT / ".venv" / "bin" / "python"
+        return str(candidate if candidate.is_file() else Path(os.sys.executable))
+
+    def check_python(self) -> None:
+        self.run_diagnostic([self._python(), "--version"], ROOT, self.terminal_output, self.status, 15)
+
+    def check_dependencies(self) -> None:
+        self.run_diagnostic([self._python(), "-m", "pip", "check"], ROOT, self.terminal_output, self.status, 45)
+
+    def run_tests(self) -> None:
+        if not self.confirm(self, "Run VibeSec tests", "Run the v3.3 unit test suite from the local development folder? This executes the project's test code but does not target external systems."):
+            return
+        self.run_diagnostic([self._python(), "-m", "unittest", "discover", "-s", "tests", "-v"], ROOT, self.terminal_output, self.status, 180)
+
+
+class SettingsPage(WorkspacePage):
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        root = QVBoxLayout(self)
+        root.addWidget(self.muted("Local Desktop connection and storage information. These controls open existing folders; they do not move, migrate, or delete your project data."))
+        root.addWidget(self.heading("Connection"))
+        self.connection = self.output_box("Press Refresh to check the backend.")
+        self.connection.setMaximumHeight(130)
+        root.addWidget(self.connection)
+        row = QHBoxLayout()
+        self.refresh_button = QPushButton("Refresh Connection")
+        self.refresh_button.setObjectName("primaryButton")
+        self.refresh_button.clicked.connect(self.refresh_connection)
+        self.open_config = QPushButton("Open Config Folder")
+        self.open_config.clicked.connect(lambda: self.open_folder(CONFIG_DIR))
+        self.open_data = QPushButton("Open Data Folder")
+        self.open_data.clicked.connect(lambda: self.open_folder(DATA_DIR))
+        self.open_evidence = QPushButton("Open Evidence Folder")
+        self.open_evidence.clicked.connect(lambda: self.open_folder(EVIDENCE_DIR))
+        for button in (self.refresh_button, self.open_config, self.open_data, self.open_evidence):
+            row.addWidget(button)
+        root.addLayout(row)
+        root.addWidget(self.heading("Local paths"))
+        self.paths = self.output_box()
+        self.paths.setPlainText(
+            f"Desktop source: {ROOT}\n"
+            f"Config: {CONFIG_DIR}\n"
+            f"Data: {DATA_DIR}\n"
+            f"Evidence: {EVIDENCE_DIR}\n"
+            f"Pairing token: {CONFIG_DIR / 'local.token'} (value hidden)"
+        )
+        root.addWidget(self.paths, 1)
+        self.status = self.muted("Ready.")
+        root.addWidget(self.status)
+        self.refresh_connection()
+
+    def refresh_connection(self) -> None:
+        self.connection.setPlainText("Checking authenticated VibeSec health endpoint...")
+        self.api("GET", "/api/health", success=self._connected,
+                 failure=lambda err: (self.connection.setPlainText("Backend unavailable:\n" + err), self.status.setText("Disconnected")))
+
+    def _connected(self, result: dict) -> None:
+        browser = result.get("browser", {})
+        self.connection.setPlainText(
+            f"Status: {result.get('status', 'unknown')}\n"
+            f"Version: {result.get('version', 'unknown')}\n"
+            f"Address: http://{result.get('host', '127.0.0.1')}:{result.get('port', 8890)}\n"
+            f"Authorized origins: {result.get('scopes', 0)}\n"
+            f"Browser launched: {browser.get('launched', False)}"
+        )
+        self.status.setText("Backend connected.")
+
+    def open_folder(self, path: Path) -> None:
+        if not path.exists():
+            self.status.setText("Folder does not exist yet: " + str(path))
+            return
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
