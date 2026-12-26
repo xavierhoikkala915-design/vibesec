@@ -23,6 +23,10 @@ The desktop shell starts the v3.3 backend only when you press **Start VibeSec**.
 - Native PySide6 window with sidebar and dashboard.
 - Start, stop, and restart controls for the v3.3 backend.
 - Health polling against the local `/api/health` endpoint.
+- Authenticated health checks using the existing local pairing token.
+- Detection of an already-running backend to avoid starting a duplicate service.
+- Startup failures and backend exit messages surfaced in the activity log.
+- Browser Lab tab creation, selection, closing, and navigation across isolated Chromium tabs.
 - Open Browser Lab button.
 - Startup and backend output shown in a log panel.
 - Graceful shutdown when the desktop window closes.
