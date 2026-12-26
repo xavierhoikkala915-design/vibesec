@@ -40,7 +40,8 @@ jobs:
       - name: Compile Python sources
         run: |
           python -m compileall -q v3_3_dev/vibesec_v33
-          python -m py_compile v3_3_dev/desktop/app.py
+          python -m compileall -q v3_3_dev/desktop
+          python -m py_compile v3_3_dev/desktop/v4/launcher.py
       - name: Run v3.3 and desktop static tests
         working-directory: v3_3_dev
         run: python -m unittest discover -s tests -v
@@ -48,3 +49,6 @@ jobs:
         run: |
           bash -n v3_3_dev/desktop/setup-desktop.sh
           bash -n v3_3_dev/desktop/start-desktop.sh
+          bash -n v3_3_dev/desktop/v4/start-v4.sh
+          bash -n v3_3_dev/desktop/v4/install-v4.sh
+          bash -n v3_3_dev/desktop/v4/uninstall-v4.sh

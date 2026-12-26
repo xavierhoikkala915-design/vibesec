@@ -1,0 +1,69 @@
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+V4 = ROOT / "desktop" / "v4"
+sys.path.insert(0, str(V4))
+from settings import SettingsStore, DEFAULTS
+
+class VibeSecV4FoundationTests(unittest.TestCase):
+    def test_launcher_compiles(self):
+        source = (V4 / "launcher.py").read_text(encoding="utf-8")
+        compile(source, str(V4 / "launcher.py"), "exec")
+
+    def test_launcher_offers_app_and_browser_modes(self):
+        source = (V4 / "launcher.py").read_text(encoding="utf-8")
+        self.assertIn('mode_chosen.emit("app")', source)
+        self.assertIn('mode_chosen.emit("browser")', source)
+        self.assertIn("class StartupWindow", source)
+
+    def test_browser_mode_starts_services_without_playwright_launch(self):
+        source = (V4 / "launcher.py").read_text(encoding="utf-8")
+        self.assertIn("self.main_window.supervisor.start()", source)
+        self.assertIn("self.main_window.ai_supervisor.start()", source)
+        self.assertIn("self.open_web()", source)
+        self.assertNotIn('BROWSER.call("launch")', source)
+
+    def test_settings_store_validates_and_keeps_only_preferences(self):
+        with tempfile.TemporaryDirectory() as temp:
+            store = SettingsStore(Path(temp) / "settings.json")
+            values = store.update({"startup_mode":"browser","accent":"violet","provider_key":"must-not-be-stored","reduce_motion":True})
+            self.assertEqual(values["startup_mode"], "browser")
+            self.assertEqual(values["accent"], "violet")
+            self.assertNotIn("provider_key", values)
+            self.assertTrue(store.load()["reduce_motion"])
+
+    def test_settings_defaults_are_safe(self):
+        self.assertEqual(DEFAULTS["startup_mode"], "ask")
+        self.assertTrue(DEFAULTS["auto_start_ai"])
+
+    def test_native_desktop_contains_dedicated_chat_tab(self):
+        source = (ROOT / "desktop" / "app.py").read_text(encoding="utf-8")
+        self.assertIn('"Dashboard", "Chat", "Built-in Browser"', source)
+        self.assertIn('("Chat", AIStudioPage)', source)
+
+    def test_native_chat_uses_history_without_browser_context(self):
+        source = (ROOT / "desktop" / "workspaces.py").read_text(encoding="utf-8")
+        chat = source[source.index("class AIStudioPage"):source.index("class ChromeCompanionPage")]
+        self.assertIn("self.history[-10:]", chat)
+        self.assertIn('"context": ""', chat)
+        self.assertIn("def new_chat", chat)
+        self.assertIn("/api/assistant", chat)
+
+    def test_web_studio_has_independent_chat_workspace(self):
+        source = (ROOT / "vibesec_v33" / "static" / "index.html").read_text(encoding="utf-8")
+        self.assertIn('id="chatWorkspace"', source)
+        self.assertIn("function sendChatTabMessage()", source)
+        self.assertIn('api("/api/assistant"', source)
+        self.assertIn("function switchWorkspaceTab", source)
+        self.assertIn('id="settingsWorkspace"', source)
+
+    def test_assistant_chat_modes_are_server_supported(self):
+        source = (ROOT / "vibesec_v33" / "server.py").read_text(encoding="utf-8")
+        self.assertIn('"chat": "You are VibeSec Chat', source)
+        self.assertIn('"data": "You are a careful data analyst', source)
+
+if __name__ == "__main__":
+    unittest.main()
