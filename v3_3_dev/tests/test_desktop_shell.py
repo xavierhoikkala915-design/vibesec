@@ -43,6 +43,22 @@ class DesktopShellStaticTests(unittest.TestCase):
         self.assertIn('_request_json(HEALTH_URL)', source)
         self.assertIn('last_error', source)
 
+    def test_native_desktop_browser_lab_has_real_tab_controls(self):
+        source = DESKTOP_APP.read_text(encoding="utf-8")
+        self.assertIn("class BrowserLabPage(QWidget):", source)
+        for endpoint in (
+            "/api/browser/tabs",
+            "/api/browser/tabs/new",
+            "/api/browser/tabs/activate",
+            "/api/browser/tabs/close",
+            "/api/browser/navigate",
+        ):
+            self.assertIn(endpoint, source)
+        for control in ("Launch Chromium", "+ New Tab", "Refresh Tabs", "Close Tab", "Navigate"):
+            self.assertIn(control, source)
+        self.assertIn("self.browser_lab_page = page", source)
+        self.assertIn("self.nav.setCurrentRow(2)", source)
+
     def test_browser_lab_exposes_tab_management(self):
         browser = BROWSER.read_text(encoding="utf-8")
         server = SERVER.read_text(encoding="utf-8")
