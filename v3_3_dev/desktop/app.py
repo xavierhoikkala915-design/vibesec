@@ -55,6 +55,7 @@ class BackendSupervisor(QObject):
         super().__init__(parent)
         self.process: QProcess | None = None
         self.last_health = "Unknown"
+        self.last_error: str | None = None
 
     def start(self) -> None:
         if self.process and self.process.state() != QProcess.ProcessState.NotRunning:
@@ -63,11 +64,13 @@ class BackendSupervisor(QObject):
         python = ROOT / ".venv" / "bin" / "python"
         if not python.is_file():
             detail = f"VibeSec Python environment is missing: {python}. Run bash setup.sh in v3_3_dev first."
+            self.last_error = detail
             self.state_changed.emit("Error", detail)
             self.output.emit(detail)
             return
         if not (ROOT / "vibesec_v33" / "__main__.py").is_file():
             detail = "The v3.3 backend package is missing. Update the v3.4 branch and check the v3_3_dev folder."
+            self.last_error = detail
             self.state_changed.emit("Error", detail)
             self.output.emit(detail)
             return
@@ -75,6 +78,7 @@ class BackendSupervisor(QObject):
         if existing and existing.get("status") == "ok":
             self.state_changed.emit("Running", "An existing VibeSec backend is already responding. Connected without launching a duplicate process.")
             return
+        self.last_error = None
         process = QProcess(self)
         process.setWorkingDirectory(str(ROOT))
         env = process.processEnvironment()
@@ -102,6 +106,7 @@ class BackendSupervisor(QObject):
 
     def _on_process_error(self, process: QProcess, error) -> None:
         detail = process.errorString() or str(error)
+        self.last_error = detail
         self.output.emit("Backend process error: " + detail)
         self.state_changed.emit("Error", "Could not start or manage the backend process: " + detail)
 
@@ -109,7 +114,8 @@ class BackendSupervisor(QObject):
         if code == 0 and status == QProcess.ExitStatus.NormalExit:
             self.state_changed.emit("Stopped", "Backend exited cleanly (code 0).")
         else:
-            self.state_changed.emit("Failed", f"Backend exited unexpectedly (code {code}, status {status}). Check the activity log for the startup error.")
+            self.last_error = f"Backend exited unexpectedly (code {code}, status {status}). Check the activity log for the startup error."
+            self.state_changed.emit("Failed", self.last_error)
 
     def stop(self) -> None:
         if not self.process or self.process.state() == QProcess.ProcessState.NotRunning:
@@ -333,6 +339,9 @@ class MainWindow(QMainWindow):
         elif self.supervisor.is_managed_running():
             self.backend_card.update_value("Starting", "Process is running; waiting for the health endpoint.")
             self.browser_card.update_value("Waiting", "Waiting for backend health.")
+        elif self.supervisor.last_error:
+            self.backend_card.update_value("Failed", self.supervisor.last_error)
+            self.browser_card.update_value("Offline", "Resolve the backend startup error before launching Browser Lab.")
         else:
             self.backend_card.update_value("Stopped", "Local service · 127.0.0.1:8890")
             self.browser_card.update_value("Offline", "Start VibeSec to make Browser Lab available.")
