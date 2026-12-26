@@ -54,6 +54,8 @@ header{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-c
         <div class="row wrap" style="margin-top:8px">
           <button class="primary" onclick="navigateBrowser()">Navigate</button>
           <button onclick="inspectBrowser()">Inspect DOM</button>
+          <button onclick="inspectStorage()">Storage metadata</button>
+          <button onclick="passiveSecurityReview()">Passive header review</button>
           <button onclick="captureScreenshot()">Screenshot</button>
           <button onclick="refreshEvents()">Refresh activity</button>
           <span class="muted tiny" id="pageInfo">No active page.</span>
@@ -70,6 +72,29 @@ header{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-c
       </div>
     </section>
 
+
+    <section class="card">
+      <div class="cardHead"><span>📁 Projects, findings & reports</span><span class="tag">Local SQLite storage</span></div>
+      <div class="cardBody">
+        <div class="grid2">
+          <div class="field"><label>New project name</label><input id="projectName" placeholder="Authorized bug bounty engagement"></div>
+          <div class="field"><label>In-scope origin</label><input id="projectOrigin" placeholder="https://lab.example.test"></div>
+        </div>
+        <button class="primary" style="margin-top:8px" onclick="createProject()">Create project</button>
+        <div class="sectionTitle">Saved projects</div>
+        <select id="projectSelect"><option value="">No project selected</option></select>
+        <div class="sectionTitle">Research finding</div>
+        <div class="grid2">
+          <div class="field"><label>Finding title</label><input id="findingTitle" placeholder="Observed security behavior"></div>
+          <div class="field"><label>Severity</label><select id="findingSeverity"><option value="info">Informational</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="critical">Critical</option></select></div>
+        </div>
+        <div class="field" style="margin-top:8px"><label>Description / reproduction notes</label><textarea id="findingDescription" style="min-height:75px" placeholder="Describe what you observed. Separate verified facts from hypotheses."></textarea></div>
+        <div class="field" style="margin-top:8px"><label>Recommendation</label><textarea id="findingRecommendation" style="min-height:65px" placeholder="Suggested remediation or follow-up verification"></textarea></div>
+        <div class="row wrap" style="margin-top:8px"><button class="primary" onclick="saveFinding()">Save finding</button><button onclick="refreshProjectsFindings()">Refresh findings</button><button onclick="exportReport('markdown')">Export Markdown</button><button onclick="exportReport('json')">Export JSON</button></div>
+        <div id="findingList" class="eventList" style="margin-top:10px"><div class="muted tiny">No findings loaded.</div></div>
+        <pre id="reportOutput" class="resultBox" style="margin-top:8px">Reports are saved locally in the VibeSec evidence folder.</pre>
+      </div>
+    </section>
     <section class="card">
       <div class="cardHead"><span>⌨️ JavaScript Lab</span><span class="tag">Explicit approval required</span></div>
       <div class="cardBody">
@@ -95,7 +120,7 @@ header{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-c
   {"type":"inspect"},
   {"type":"screenshot"}
 ]</textarea>
-        <div class="row wrap" style="margin-top:8px"><button class="primary" onclick="runWorkflow()">Review & run workflow</button><button class="danger" onclick="stopWorkflow()">Emergency stop workflow</button><button onclick="loadWorkflowExample()">Load example</button></div>
+        <div class="row wrap" style="margin-top:8px"><button class="primary" onclick="runWorkflow()">Review & run workflow</button><button onclick="pauseWorkflow()">Pause</button><button onclick="resumeWorkflow()">Resume</button><button class="danger" onclick="stopWorkflow()">Emergency stop workflow</button><button onclick="loadWorkflowExample()">Load example</button></div>
         <pre class="resultBox" id="workflowOutput" style="margin-top:9px">Workflow results will appear here.</pre>
       </div>
     </section>
@@ -132,6 +157,7 @@ header{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-c
       <div class="chatControls">
         <div class="row wrap" style="margin-bottom:7px">
           <button class="small" onclick="toggleScreenShare()" id="screenButton">Share screen</button>
+          <button class="small" onclick="analyzeSharedScreen()">Analyze screen</button>
           <button class="small" onclick="voiceInput()" id="voiceButton">🎙 Voice input</button>
           <button class="small" onclick="toggleSpeech()" id="speechButton">🔊 Speak: Off</button>
           <button class="small" onclick="enableNotifications()">🔔 Alerts</button>
@@ -169,6 +195,7 @@ let notificationsEnabled = false;
 let lastEventId = "";
 let eventsCache = [];
 let polling = false;
+let latestSecurityReview = null;
 
 async function api(path, body) {
   const options = {method: body === undefined ? "GET" : "POST", headers: {}};
@@ -277,6 +304,28 @@ async function captureScreenshot() {
     await refreshEvents();
   } catch (error) { alert(error.message); }
 }
+async function inspectStorage() {
+  try {
+    const result = await api("/api/browser/storage");
+    showResult("inspectOutput", result);
+  } catch (error) { showResult("inspectOutput", error.message); }
+}
+async function passiveSecurityReview() {
+  try {
+    latestSecurityReview = await api("/api/browser/security");
+    showResult("inspectOutput", latestSecurityReview);
+    status("adaptiveNotice", "Passive header review completed. These are observations, not verified vulnerabilities.");
+    await refreshEvents();
+  } catch (error) { showResult("inspectOutput", error.message); }
+}
+async function saveSecurityReview() {
+  if (!latestSecurityReview) return alert("Run a passive header review first.");
+  document.getElementById("findingTitle").value = "Passive security header review";
+  document.getElementById("findingSeverity").value = "info";
+  document.getElementById("findingDescription").value = latestSecurityReview.summary.note;
+  document.getElementById("findingRecommendation").value = "Review each header observation in the application context and verify manually.";
+  await saveFinding(latestSecurityReview);
+}
 async function stopBrowser() {
   if (!confirm("Stop the isolated Chromium session and close its temporary browser context?")) return;
   try {
@@ -334,9 +383,90 @@ async function runWorkflow() {
     await refreshEvents();
   } catch (error) { showResult("workflowOutput", error.message); }
 }
+async function pauseWorkflow() {
+  try { const result = await api("/api/workflow/pause", {}); showResult("workflowOutput", result); }
+  catch (error) { alert(error.message); }
+}
+async function resumeWorkflow() {
+  try { const result = await api("/api/workflow/resume", {}); showResult("workflowOutput", result); }
+  catch (error) { alert(error.message); }
+}
 async function stopWorkflow() {
   try { const result = await api("/api/workflow/stop", {}); showResult("workflowOutput", result); }
   catch (error) { alert(error.message); }
+}
+async function refreshProjectsFindings() {
+  try {
+    const data = await api("/api/projects");
+    const select = document.getElementById("projectSelect");
+    const previous = select.value;
+    select.replaceChildren();
+    const empty = document.createElement("option");
+    empty.value = "";
+    empty.textContent = "No project selected";
+    select.appendChild(empty);
+    (data.projects || []).forEach(function(project) {
+      const option = document.createElement("option");
+      option.value = project.id;
+      option.textContent = project.name + " · " + project.origin;
+      select.appendChild(option);
+    });
+    if (previous) select.value = previous;
+    const findings = await api("/api/findings");
+    const root = document.getElementById("findingList");
+    root.replaceChildren();
+    if (!(findings.findings || []).length) root.appendChild(textNode("div", "No findings saved yet.", "muted tiny"));
+    (findings.findings || []).forEach(function(item) {
+      const card = document.createElement("div");
+      card.className = "event";
+      card.appendChild(textNode("div", item.severity.toUpperCase() + " · " + item.status, "eventType"));
+      card.appendChild(textNode("div", item.title, "eventMessage"));
+      card.appendChild(textNode("div", item.url || item.created_at, "eventTime"));
+      root.appendChild(card);
+    });
+  } catch (error) { status("reportOutput", error.message); }
+}
+async function createProject() {
+  const name = document.getElementById("projectName").value.trim();
+  const rawOrigin = document.getElementById("projectOrigin").value.trim() || document.getElementById("scopeOrigin").value.trim();
+  if (!name || !rawOrigin) return alert("Enter a project name and an origin already in Scope Manager.");
+  let origin;
+  try { const parsed = new URL(rawOrigin); origin = parsed.origin; }
+  catch (_) { return alert("Enter a valid HTTP or HTTPS origin."); }
+  if (!confirm("Create this local project linked to the approved origin?\n\n" + origin)) return;
+  try {
+    await api("/api/project/add", {name: name, origin: origin});
+    await refreshProjectsFindings();
+    status("reportOutput", "Project saved locally.");
+  } catch (error) { alert(error.message); }
+}
+async function saveFinding(evidenceOverride) {
+  const title = document.getElementById("findingTitle").value.trim();
+  if (!title) return alert("Enter a finding title.");
+  let pageUrl = "";
+  try { pageUrl = (await api("/api/browser/status")).url || ""; } catch (_) {}
+  const evidence = evidenceOverride || {source: "researcher-entered note", time: new Date().toISOString()};
+  try {
+    await api("/api/findings/add", {finding: {
+      project_id: document.getElementById("projectSelect").value,
+      title: title,
+      severity: document.getElementById("findingSeverity").value,
+      confidence: "needs verification",
+      status: "needs verification",
+      url: pageUrl,
+      description: document.getElementById("findingDescription").value,
+      evidence: evidence,
+      recommendation: document.getElementById("findingRecommendation").value
+    }});
+    await refreshProjectsFindings();
+    status("reportOutput", "Finding saved locally with status: needs verification.");
+  } catch (error) { alert(error.message); }
+}
+async function exportReport(format) {
+  try {
+    const result = await api("/api/report/export", {format: format});
+    showResult("reportOutput", result);
+  } catch (error) { showResult("reportOutput", error.message); }
 }
 function selectMode(mode) {
   selectedMode = mode;
@@ -519,6 +649,7 @@ document.getElementById("hudPrompt").addEventListener("keydown", function(event)
   if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); sendHudMessage(); }
 });
 refreshScope().catch(function(error) { status("scopeStatus", error.message); });
+refreshProjectsFindings();
 refreshAll();
 setInterval(refreshAll, 2500);
 if (new URLSearchParams(location.search).has("analyzeScreen")) {
