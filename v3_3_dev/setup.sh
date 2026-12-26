@@ -36,4 +36,4 @@ echo "Running unit tests..."
 
 echo
 echo "Setup complete!"
-echo "Start VibeSec v3.3 with: cd "$ROOT" && ./start.sh"
+echo "Start VibeSec v3.3 with: bash $ROOT/start.sh"
