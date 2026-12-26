@@ -29,6 +29,8 @@ class BrowserWorker:
         self._jobs: queue.Queue = queue.Queue()
         self._events = deque(maxlen=MAX_EVENTS)
         self._events_lock = threading.RLock()
+        self._pages: dict[str, Any] = {}
+        self._active_page_id: str | None = None
         self._main_security_headers = {"url": "", "status": None, "headers": {}, "cookie_flags": []}
         self._ready = threading.Event()
         self._startup_error: str | None = None
@@ -109,12 +111,17 @@ class BrowserWorker:
             self._events.appendleft(row)
 
     def _ensure(self) -> None:
-        if getattr(self, "_page", None) is not None:
+        self._prune_pages()
+        if self._page is not None:
             try:
                 if not self._page.is_closed():
                     return
             except Exception:
                 pass
+        if self._pages:
+            page_id = next(reversed(self._pages))
+            self._set_active_page(page_id)
+            return
         try:
             from playwright.sync_api import sync_playwright
         except ImportError as exc:
@@ -123,21 +130,96 @@ class BrowserWorker:
             self._playwright = sync_playwright().start()
         if not getattr(self, "_browser", None):
             self._browser = self._playwright.chromium.launch(headless=HEADLESS)
-        self._context = self._browser.new_context(
-            accept_downloads=False,
-            ignore_https_errors=False,
-            viewport={"width": 1440, "height": 900},
-        )
-        self._context.route("**/*", self._route_request)
-        self._page = self._context.new_page()
-        self._page.set_default_timeout(8000)
-        self._page.on("console", self._on_console)
-        self._page.on("pageerror", lambda error: self._emit("page_error", str(error)))
-        self._page.on("request", self._on_request)
-        self._page.on("response", self._on_response)
-        self._page.on("requestfailed", self._on_request_failed)
-        self._emit("browser", "Isolated Chromium session started.", headless=HEADLESS)
+        if not getattr(self, "_context", None):
+            self._context = self._browser.new_context(
+                accept_downloads=False,
+                ignore_https_errors=False,
+                viewport={"width": 1440, "height": 900},
+            )
+            self._context.route("**/*", self._route_request)
+            self._context.on("page", self._on_context_page)
+        existing_pages = list(self._context.pages)
+        if existing_pages:
+            for page in existing_pages:
+                self._register_page(page, make_active=False)
+            if self._active_page_id is None:
+                self._set_active_page(next(reversed(self._pages)))
+        else:
+            self._context.new_page()
+            self._prune_pages()
+            if self._active_page_id is None and self._pages:
+                self._set_active_page(next(reversed(self._pages)))
 
+    def _register_page(self, page, make_active: bool = True) -> str:
+        for page_id, known_page in self._pages.items():
+            if known_page is page:
+                if make_active:
+                    self._set_active_page(page_id)
+                return page_id
+        page_id = uuid.uuid4().hex[:10]
+        self._pages[page_id] = page
+        page.set_default_timeout(8000)
+        page.on("console", self._on_console)
+        page.on("pageerror", lambda error: self._emit("page_error", str(error)))
+        page.on("request", self._on_request)
+        page.on("response", self._on_response)
+        page.on("requestfailed", self._on_request_failed)
+        if make_active or self._active_page_id is None:
+            self._set_active_page(page_id)
+        return page_id
+
+    def _on_context_page(self, page) -> None:
+        self._register_page(page, make_active=True)
+        self._emit("browser_tab", "A new isolated-browser tab was opened.", tab_id=self._active_page_id)
+
+    def _prune_pages(self) -> None:
+        for page_id, page in list(self._pages.items()):
+            try:
+                closed = page.is_closed()
+            except Exception:
+                closed = True
+            if closed:
+                self._pages.pop(page_id, None)
+                if self._active_page_id == page_id:
+                    self._active_page_id = None
+                    self._page = None
+        if self._active_page_id not in self._pages:
+            self._active_page_id = next(reversed(self._pages), None) if self._pages else None
+        self._page = self._pages.get(self._active_page_id) if self._active_page_id else None
+
+    def _set_active_page(self, page_id: str) -> None:
+        page = self._pages.get(page_id)
+        if page is None:
+            raise BrowserError("That browser tab is no longer available. Refresh the tab list.")
+        try:
+            if page.is_closed():
+                self._pages.pop(page_id, None)
+                raise BrowserError("That browser tab has already closed. Refresh the tab list.")
+        except BrowserError:
+            raise
+        except Exception as exc:
+            raise BrowserError("Could not activate that browser tab.") from exc
+        self._active_page_id = page_id
+        self._page = page
+
+    def _tab_info(self, page_id: str, page) -> dict:
+        try:
+            closed = page.is_closed()
+            title = page.title() if not closed else "(Closed)"
+            url = page.url if not closed else ""
+        except Exception:
+            closed, title, url = True, "(Closed)", ""
+        return {
+            "id": page_id,
+            "title": str(title or "(New tab)")[:180],
+            "url": self.safe_url(str(url or ""))[:1200],
+            "active": page_id == self._active_page_id,
+            "closed": bool(closed),
+        }
+
+    def _tab_summaries(self) -> list[dict]:
+        self._prune_pages()
+        return [self._tab_info(page_id, page) for page_id, page in self._pages.items()]
     def _route_request(self, route) -> None:
         url = route.request.url
         if url.startswith(("data:", "blob:", "about:")):
@@ -189,7 +271,8 @@ class BrowserWorker:
         return self._status()
 
     def _status(self) -> dict:
-        page = getattr(self, "_page", None)
+        self._prune_pages()
+        page = self._page
         open_page = False
         current_url = ""
         title = ""
@@ -206,14 +289,49 @@ class BrowserWorker:
             "headless": HEADLESS,
             "url": current_url,
             "title": title,
+            "active_tab_id": self._active_page_id,
+            "tabs": self._tab_summaries(),
         }
 
     def _do_status(self) -> dict:
         return self._status()
 
-    def _do_navigate(self, url: str) -> dict:
-        self.scope.require(url)
+    def _do_tabs(self) -> dict:
+        return {"tabs": self._tab_summaries(), "active_tab_id": self._active_page_id}
+
+    def _do_new_tab(self) -> dict:
         self._ensure()
+        page = self._context.new_page()
+        page_id = self._register_page(page, make_active=True)
+        self._emit("browser_tab", "Created a new isolated-browser tab.", tab_id=page_id)
+        return self._tab_info(page_id, page)
+
+    def _do_switch_tab(self, tab_id: str) -> dict:
+        self._prune_pages()
+        self._set_active_page(str(tab_id))
+        self._emit("browser_tab", "Switched the active isolated-browser tab.", tab_id=str(tab_id))
+        return self._tab_info(str(tab_id), self._page)
+
+    def _do_close_tab(self, tab_id: str | None = None) -> dict:
+        self._prune_pages()
+        selected_id = str(tab_id or self._active_page_id or "")
+        page = self._pages.get(selected_id)
+        if page is None:
+            raise BrowserError("Choose an open tab to close.")
+        was_active = selected_id == self._active_page_id
+        page.close()
+        self._pages.pop(selected_id, None)
+        if was_active:
+            self._active_page_id = next(reversed(self._pages), None) if self._pages else None
+        self._page = self._pages.get(self._active_page_id) if self._active_page_id else None
+        self._emit("browser_tab", "Closed an isolated-browser tab.", tab_id=selected_id)
+        return {"status": "closed", "closed_tab_id": selected_id, "active_tab_id": self._active_page_id}
+
+    def _do_navigate(self, url: str, tab_id: str | None = None) -> dict:
+        self._ensure()
+        if tab_id:
+            self._set_active_page(str(tab_id))
+        self.scope.require(url)
         self._main_security_headers = {"url": url, "status": None, "headers": {}, "cookie_flags": []}
         response = self._page.goto(url, wait_until="domcontentloaded", timeout=30000)
         self._emit("navigation", "Opened an approved in-scope URL.", url=self._page.url)
@@ -346,6 +464,8 @@ class BrowserWorker:
         self._context = None
         self._browser = None
         self._page = None
+        self._pages.clear()
+        self._active_page_id = None
 
     def shutdown(self) -> None:
         if self._thread.is_alive():
