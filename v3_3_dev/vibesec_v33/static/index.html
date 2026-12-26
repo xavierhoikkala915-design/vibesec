@@ -123,6 +123,8 @@ header{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-c
 ]</textarea>
         <div class="row wrap" style="margin-top:8px"><button class="primary" onclick="runWorkflow()">Review & run workflow</button><button onclick="pauseWorkflow()">Pause</button><button onclick="resumeWorkflow()">Resume</button><button class="danger" onclick="stopWorkflow()">Emergency stop workflow</button><button onclick="loadWorkflowExample()">Load example</button></div>
         <pre class="resultBox" id="workflowOutput" style="margin-top:9px">Workflow results will appear here.</pre>
+        <div class="sectionTitle">Recent workflow history</div>
+        <div id="workflowHistory" class="eventList"><div class="muted tiny">No workflows recorded yet.</div></div>
       </div>
     </section>
 
@@ -500,7 +502,8 @@ function addBubble(role, text) {
 async function hudContext() {
   try {
     if (selectedMode === "browser") return JSON.stringify(await api("/api/browser/inspect"));
-    if (selectedMode === "narrator" || selectedMode === "findings") return JSON.stringify(eventsCache.slice(0, 30));
+    if (selectedMode === "narrator") return JSON.stringify({events: eventsCache.slice(0, 30), workflows: (await api("/api/workflows")).workflows.slice(0, 10)});
+    if (selectedMode === "findings") return JSON.stringify((await api("/api/findings")).findings.slice(0, 30));
     if (selectedMode === "javascript") return "Current JS Lab draft:\n" + document.getElementById("jsSource").value.slice(0, 10000);
     if (selectedMode === "code") return document.getElementById("workflowOutput").textContent.slice(0, 4000);
   } catch (error) { return "No browser context is available: " + error.message; }
@@ -640,10 +643,25 @@ async function refreshEvents() {
     renderEvents(result.events || []);
   } catch (error) { status("adaptiveNotice", "Activity feed unavailable: " + error.message); }
 }
+async function refreshWorkflowHistory() {
+  try {
+    const result = await api("/api/workflows");
+    const root = document.getElementById("workflowHistory");
+    root.replaceChildren();
+    if (!(result.workflows || []).length) root.appendChild(textNode("div", "No workflows recorded yet.", "muted tiny"));
+    (result.workflows || []).slice(0, 10).forEach(function(item) {
+      const card = document.createElement("div");
+      card.className = "event";
+      card.appendChild(textNode("div", String(item.status).toUpperCase() + " · " + item.step_count + " step(s)", "eventType"));
+      card.appendChild(textNode("div", item.created_at, "eventTime"));
+      root.appendChild(card);
+    });
+  } catch (error) { status("workflowOutput", error.message); }
+}
 async function refreshAll() {
   if (polling) return;
   polling = true;
-  try { await refreshHealth(); await refreshEvents(); }
+  try { await refreshHealth(); await refreshEvents(); await refreshWorkflowHistory(); }
   finally { polling = false; }
 }
 document.getElementById("hudPrompt").addEventListener("keydown", function(event) {
