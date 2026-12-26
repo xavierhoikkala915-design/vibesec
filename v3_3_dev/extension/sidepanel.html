@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VibeSec Companion</title>
+<style>
+body{margin:0;padding:14px;background:#08111e;color:#e8f1ff;font:13px/1.45 system-ui,sans-serif}
+h2{margin:0 0 8px;color:#7dd3fc}p{color:#9fb3cc}input,button{width:100%;box-sizing:border-box;margin:6px 0;padding:9px;border-radius:8px;border:1px solid #2d4562;background:#101e31;color:#e8f1ff}
+button{cursor:pointer;background:#075985;border-color:#0e7490;font-weight:700}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#030914;border:1px solid #233a54;border-radius:8px;padding:9px;color:#cce8f8}
+.small{font-size:11px;color:#93a9c4}
+</style>
+</head>
+<body>
+<h2>⚡ VibeSec Companion</h2>
+<p>This extension inspects only the active tab after you invoke it. The tab's exact origin must already be in VibeSec Scope Manager.</p>
+<label class="small" for="token">Local pairing token</label>
+<input id="token" type="password" placeholder="Paste token from VibeSec Browser Lab">
+<button id="save">Save pairing token</button>
+<button id="inspect">Inspect this active tab</button>
+<div id="status" class="small">Not paired.</div>
+<pre id="result">No page inspected.</pre>
+<p class="small">Collected: URL, title, visible heading text, and number of forms. Not collected: passwords, form values, cookies, local storage, or page content.</p>
+<script src="sidepanel.js"></script>
+</body>
+</html>
