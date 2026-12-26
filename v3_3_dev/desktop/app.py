@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
 from workspaces import (
     AIStudioPage, AutomationCenterPage, ChromeCompanionPage, FindingsPage,
     JavaScriptLabPage, ProjectsPage, ReportsPage, SecurityAnalyzerPage,
-    SettingsPage, TerminalWorkspacePage,
+    SettingsPage, TerminalWorkspacePage, ToolsPlaybooksPage,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -817,7 +817,7 @@ class MainWindow(QMainWindow):
         self.nav.setObjectName("navigation")
         sections = ["Dashboard", "Chat", "Built-in Browser", "Real Chrome + Extension",
                     "JavaScript Lab", "Automation Center", "Security Analyzer",
-                    "Projects", "Findings", "Reports", "Terminal & Workspace", "Settings"]
+                    "Tools & Playbooks", "Projects", "Findings", "Reports", "Terminal & Workspace", "Settings"]
         for name in sections:
             item = QListWidgetItem(name)
             self.nav.addItem(item)
@@ -898,6 +898,7 @@ class MainWindow(QMainWindow):
             ("JavaScript Lab", JavaScriptLabPage),
             ("Automation Center", AutomationCenterPage),
             ("Security Analyzer", SecurityAnalyzerPage),
+            ("Tools & Playbooks", ToolsPlaybooksPage),
             ("Projects", ProjectsPage),
             ("Findings", FindingsPage),
             ("Reports", ReportsPage),
@@ -968,6 +969,7 @@ class MainWindow(QMainWindow):
                     "Projects": ("refresh_scope", "refresh_projects"),
                     "Findings": ("refresh", "load_projects"),
                     "Settings": ("refresh_connection",),
+                    "Tools & Playbooks": ("refresh_inventory",),
                 }
                 for method_name in refreshers.get(item.text(), ()):
                     method = getattr(page, method_name, None)

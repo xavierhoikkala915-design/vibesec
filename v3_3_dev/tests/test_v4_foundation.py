@@ -45,6 +45,15 @@ class VibeSecV4FoundationTests(unittest.TestCase):
             updated = store.update({"accent": {"invalid": "object"}})
             self.assertEqual(updated["accent"], "cyan")
 
+    def test_tool_manager_uses_fixed_version_only_probes(self):
+        source = (ROOT / "desktop" / "workspaces.py").read_text(encoding="utf-8")
+        self.assertIn("class ToolsPlaybooksPage(WorkspacePage):", source)
+        self.assertIn("class ToolInventoryWorker(QThread):", source)
+        self.assertIn("shutil.which(executable)", source)
+        self.assertIn("shell=False", source)
+        self.assertIn("timeout=6", source)
+        self.assertIn("Scan Installed Tools", source)
+
     def test_settings_defaults_are_safe(self):
         self.assertEqual(DEFAULTS["startup_mode"], "ask")
         self.assertTrue(DEFAULTS["auto_start_ai"])

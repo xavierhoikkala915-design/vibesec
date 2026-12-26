@@ -4,6 +4,7 @@ import json
 import os
 import platform
 import subprocess
+import shutil
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -1210,6 +1211,155 @@ class TerminalWorkspacePage(WorkspacePage):
         if not self.confirm(self, "Run VibeSec tests", "Run the v3.3 unit test suite from the local development folder? This executes the project's test code but does not target external systems."):
             return
         self.run_diagnostic([self._python(), "-m", "unittest", "discover", "-s", "tests", "-v"], ROOT, self.terminal_output, self.status, 180)
+
+
+
+TOOL_SPECS = (
+    ("Nmap", "nmap", ["--version"], "Host and service inventory for explicitly authorized targets.", "sudo apt-get install nmap"),
+    ("dig", "dig", ["-v"], "DNS query and record inspection.", "sudo apt-get install dnsutils"),
+    ("OpenSSL", "openssl", ["version"], "TLS certificate and protocol inspection.", "sudo apt-get install openssl"),
+    ("curl", "curl", ["--version"], "HTTP request and response troubleshooting.", "sudo apt-get install curl"),
+    ("jq", "jq", ["--version"], "Local JSON parsing and transformation.", "sudo apt-get install jq"),
+    ("Semgrep", "semgrep", ["--version"], "Static application security testing for source code.", "pipx install semgrep"),
+    ("Bandit", "bandit", ["--version"], "Python source security linting.", "pipx install bandit"),
+    ("pip-audit", "pip-audit", ["--version"], "Python dependency vulnerability review.", "pipx install pip-audit"),
+    ("npm", "npm", ["--version"], "JavaScript package and dependency auditing.", "sudo apt-get install npm"),
+    ("Trivy", "trivy", ["--version"], "Local filesystem, dependency, and container image scanning.", "Install from the official Trivy Linux instructions."),
+)
+
+class ToolInventoryWorker(QThread):
+    completed_inventory = Signal(object)
+
+    def run(self) -> None:
+        results = []
+        for name, executable, args, purpose, install_hint in TOOL_SPECS:
+            path = shutil.which(executable)
+            if not path:
+                results.append({"name": name, "available": False, "version": "Not installed", "path": "", "purpose": purpose, "install_hint": install_hint})
+                continue
+            try:
+                completed = subprocess.run(
+                    [path, *args], cwd=str(ROOT), shell=False,
+                    capture_output=True, text=True, timeout=6, check=False,
+                )
+                raw = (completed.stdout or "") + (completed.stderr or "")
+                version = next((line.strip() for line in raw.splitlines() if line.strip()), "Version command returned no text.")
+                results.append({"name": name, "available": True, "version": version[:180], "path": path, "purpose": purpose, "install_hint": install_hint})
+            except subprocess.TimeoutExpired:
+                results.append({"name": name, "available": True, "version": "Version check timed out", "path": path, "purpose": purpose, "install_hint": install_hint})
+            except OSError as exc:
+                results.append({"name": name, "available": True, "version": "Could not read version: " + str(exc), "path": path, "purpose": purpose, "install_hint": install_hint})
+        self.completed_inventory.emit(results)
+
+
+class ToolsPlaybooksPage(WorkspacePage):
+    """Local tool inventory and safe scope-first playbooks. No active scans are launched here."""
+
+    TIPS = (
+        "Start with passive checks, then increase test intensity only when the scope and authorization allow it.",
+        "Save a baseline request and response before changing parameters; it makes differences easier to verify.",
+        "A scanner finding is a lead, not proof. Reproduce it, capture evidence, and record confidence separately.",
+        "Keep API keys, session cookies, access tokens, and personal data out of reports and screenshots.",
+        "For every finding, record the affected asset, observed behavior, impact, reproduction notes, and remediation.",
+        "Use the narrowest target scope, the lowest useful request rate, and a short test window.",
+    )
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        root = QVBoxLayout(self)
+        root.addWidget(self.muted(
+            "TOOLS & PLAYBOOKS · Detect local security tools and learn a repeatable assessment workflow. "
+            "Inventory checks run version commands only. They do not scan targets, install packages, or change your system."
+        ))
+        actions = QHBoxLayout()
+        self.scan_button = QPushButton("Scan Installed Tools")
+        self.scan_button.setObjectName("primaryButton")
+        self.scan_button.clicked.connect(self.refresh_inventory)
+        self.copy_guide_button = QPushButton("Copy Debian Install Guide")
+        self.copy_guide_button.clicked.connect(self.copy_install_guide)
+        actions.addWidget(self.scan_button)
+        actions.addWidget(self.copy_guide_button)
+        actions.addStretch(1)
+        root.addLayout(actions)
+        self.status = self.muted("Ready to inspect local tool availability.")
+        root.addWidget(self.status)
+        root.addWidget(self.heading("LOCAL TOOL INVENTORY"))
+        self.inventory = self.output_box("Press Scan Installed Tools to check your local Linux environment.")
+        self.inventory.setMinimumHeight(250)
+        root.addWidget(self.inventory, 2)
+        root.addWidget(self.heading("SCOPE-FIRST PLAYBOOKS"))
+        self.playbooks = self.output_box()
+        self.playbooks.setPlainText(
+            "1. WEB BASELINE REVIEW\n"
+            "   Confirm written authorization and exact origin scope. Capture a baseline response. Review TLS, "
+            "security headers, cookies, CORS, redirects, and exposed metadata. Keep stored cookie values private.\n\n"
+            "2. SOURCE & DEPENDENCY AUDIT\n"
+            "   Run local static analysis with Semgrep/Bandit. Audit lockfiles and dependency manifests. "
+            "Verify each result manually and record the affected file, dependency, version, and remediation.\n\n"
+            "3. NETWORK INVENTORY\n"
+            "   Confirm the exact approved host/CIDR and exclusions. Choose a low-impact discovery profile, "
+            "set a short time window, record the operator and reason, and stop if the scope is uncertain.\n\n"
+            "4. FINDING & EVIDENCE WORKFLOW\n"
+            "   Separate observation from hypothesis. Capture minimal reproducible evidence, redact secrets, "
+            "assign confidence and severity, document remediation, and retest after the fix.\n\n"
+            "5. RELEASE CHECK\n"
+            "   Re-run tests, inspect the diff, verify dependencies, export reports, and back up the local project."
+        )
+        root.addWidget(self.playbooks, 2)
+        tip_row = QHBoxLayout()
+        tip_row.addWidget(self.heading("OPERATOR TIP"))
+        tip_row.addStretch(1)
+        next_tip = QPushButton("Next Tip")
+        next_tip.clicked.connect(self.next_tip)
+        tip_row.addWidget(next_tip)
+        root.addLayout(tip_row)
+        self.tip = self.muted(self.TIPS[0])
+        root.addWidget(self.tip)
+        self.tip_index = 0
+        self.worker: ToolInventoryWorker | None = None
+
+    def refresh_inventory(self) -> None:
+        if self.worker is not None and self.worker.isRunning():
+            return
+        self.scan_button.setEnabled(False)
+        self.status.setText("Checking installed commands with fixed version-only arguments…")
+        worker = ToolInventoryWorker()
+        self.worker = worker
+        worker.completed_inventory.connect(self._render_inventory)
+        worker.finished.connect(lambda: self.scan_button.setEnabled(True))
+        worker.start()
+
+    def _render_inventory(self, results: list[dict]) -> None:
+        available = sum(1 for item in results if item["available"])
+        lines = [f"Installed: {available}/{len(results)}", ""]
+        for item in results:
+            state = "AVAILABLE" if item["available"] else "NOT INSTALLED"
+            lines.append(f"[{state}] {item['name']}")
+            lines.append(f"  Purpose: {item['purpose']}")
+            lines.append(f"  Version: {item['version']}")
+            lines.append(f"  Path: {item['path']}" if item["path"] else f"  Install hint (manual): {item['install_hint']}")
+            lines.append("")
+        self.inventory.setPlainText("\n".join(lines))
+        self.status.setText(f"Tool inventory complete · {available} available · {len(results) - available} missing. No scans were run.")
+
+    def copy_install_guide(self) -> None:
+        guide = (
+            "# Debian / Chromebook Linux starter tools\n"
+            "sudo apt-get update\n"
+            "sudo apt-get install -y nmap dnsutils openssl curl jq npm pipx\n\n"
+            "# Python security tools (isolated user apps)\n"
+            "pipx install semgrep\n"
+            "pipx install bandit\n"
+            "pipx install pip-audit\n\n"
+            "# Trivy: follow the official Linux installation instructions.\n"
+            "# These commands install local tools only. They do not scan any target.\n"
+        )
+        QApplication.clipboard().setText(guide)
+        self.status.setText("Debian install guide copied. Review each package and install manually; VibeSec did not run it.")
+
+    def next_tip(self) -> None:
+        self.tip_index = (self.tip_index + 1) % len(self.TIPS)
+        self.tip.setText(self.TIPS[self.tip_index])
 
 
 class SettingsPage(WorkspacePage):

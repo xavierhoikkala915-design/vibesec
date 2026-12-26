@@ -114,7 +114,7 @@ class DesktopShellStaticTests(unittest.TestCase):
             "AIStudioPage", "BrowserLabPage", "ChromeCompanionPage",
             "JavaScriptLabPage", "AutomationCenterPage", "SecurityAnalyzerPage",
             "ProjectsPage", "FindingsPage", "ReportsPage",
-            "TerminalWorkspacePage", "SettingsPage",
+            "TerminalWorkspacePage", "SettingsPage", "ToolsPlaybooksPage",
         )
         for page in expected:
             self.assertIn(page, app)
