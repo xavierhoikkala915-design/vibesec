@@ -69,7 +69,7 @@ jobs:
 
           parser = ScriptExtractor()
           parser.feed(Path("v3_3_dev/vibesec_v33/static/index.html").read_text(encoding="utf-8"))
-          Path("/tmp/vibesec-v33-ui.js").write_text("\\n".join(parser.parts), encoding="utf-8")
+          Path("/tmp/vibesec-v33-ui.js").write_text("\n".join(parser.parts), encoding="utf-8")
           PY
           node --check /tmp/vibesec-v33-ui.js
           node --check v3_3_dev/extension/sidepanel.js
