@@ -31,6 +31,14 @@ class ScopeTests(unittest.TestCase):
             self.assertFalse(manager.is_allowed("http://example.test"))
             self.assertFalse(manager.is_allowed("https://example.test:8443"))
 
+    def test_malformed_scope_root_fails_closed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "scope.json"
+            path.write_text("[]", encoding="utf-8")
+            manager = ScopeManager(path)
+            self.assertEqual(manager.list(), [])
+            self.assertFalse(manager.is_allowed("https://example.test"))
+
     def test_scope_persists(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "scope.json"
