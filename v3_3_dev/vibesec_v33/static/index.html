@@ -201,10 +201,9 @@ let polling = false;
 let latestSecurityReview = null;
 
 async function api(path, body) {
-  const options = {method: body === undefined ? "GET" : "POST", headers: {}};
+  const options = {method: body === undefined ? "GET" : "POST", headers: {"X-VibeSec-Token": VIBESEC_TOKEN}};
   if (body !== undefined) {
     options.headers["Content-Type"] = "application/json";
-    options.headers["X-VibeSec-Token"] = VIBESEC_TOKEN;
     options.body = JSON.stringify(body);
   }
   const response = await fetch(path, options);
