@@ -1,5 +1,7 @@
 from __future__ import annotations
+import logging
 import math
+import os
 import sys
 from pathlib import Path
 
@@ -21,6 +23,7 @@ from app import APP_URL, HEALTH_URL, MainWindow, V32_HEALTH_URL, _request_json
 from settings import SettingsStore
 
 ICON_PATH = V4_DIR / "vibesec.svg"
+_LOGGER = logging.getLogger("vibesec.launcher")
 
 class OrbitMark(QWidget):
     """Original animated orbital mark for the 4.0 startup scene."""
@@ -272,8 +275,10 @@ class BrowserModeWindow(QMainWindow):
 class LauncherController:
     def __init__(self, application: QApplication):
         self.application = application
+        _LOGGER.info("Initializing VibeSec 4.0 launcher controller.")
         self.store = SettingsStore()
         self.startup = StartupWindow(self.store)
+        _LOGGER.info("Startup screen configured (saved startup mode: %s).", self.startup.values["startup_mode"])
         self.main_window = None
         self.browser_window = None
         self.tray = None
@@ -285,11 +290,14 @@ class LauncherController:
 
     def select_mode(self, mode: str):
         if self.main_window is not None:
+            _LOGGER.debug("Ignoring duplicate workspace selection: %s", mode)
             return
         mode = mode if mode in {"app", "browser"} else "app"
+        _LOGGER.info("Workspace selected: %s.", mode)
         if self.startup.remember.isChecked():
             self.store.update({"startup_mode": mode})
         self.startup.hide()
+        _LOGGER.info("Creating the main VibeSec workspace window.")
         self.main_window = MainWindow()
         self.main_window.setWindowIcon(QIcon(str(ICON_PATH)))
         self._install_main_menu()
@@ -298,17 +306,27 @@ class LauncherController:
         if mode == "app":
             self.application.setQuitOnLastWindowClosed(True)
             self.main_window.show()
+            _LOGGER.info("Desktop workspace displayed.")
+            _LOGGER.info("Starting the local API supervisor.")
             self.main_window.supervisor.start()
             if values["auto_start_ai"]:
+                _LOGGER.info("Starting the AI bridge because auto-start is enabled.")
                 self.main_window.ai_supervisor.start()
+            else:
+                _LOGGER.info("AI bridge auto-start is disabled in Preferences.")
             return
         self.application.setQuitOnLastWindowClosed(False)
+        _LOGGER.info("Preparing Web Mode and its local services.")
         self.main_window.hide()
         self.browser_window = BrowserModeWindow(self)
         self.browser_window.show()
+        _LOGGER.info("Web Mode window displayed; starting the local API supervisor.")
         self.main_window.supervisor.start()
         if values["auto_start_ai"]:
+            _LOGGER.info("Starting the AI bridge because auto-start is enabled.")
             self.main_window.ai_supervisor.start()
+        else:
+            _LOGGER.info("AI bridge auto-start is disabled in Preferences.")
         self._install_tray()
         self.wait_started = 0
         self.web_timer.start(400)
@@ -417,6 +435,7 @@ class LauncherController:
         self.main_window.activateWindow()
 
     def shutdown(self):
+        _LOGGER.info("Shutdown requested; stopping VibeSec services.")
         self.web_timer.stop()
         if self.tray is not None:
             self.tray.hide()
@@ -425,14 +444,35 @@ class LauncherController:
         self.application.quit()
 
 def main():
-    application = QApplication(sys.argv)
-    application.setApplicationName("VibeSec AI Studio 4.0")
-    application.setOrganizationName("VibeSec")
-    application.setWindowIcon(QIcon(str(ICON_PATH)))
-    application.setFont(QFont("Inter", 10))
-    application.setQuitOnLastWindowClosed(False)
-    controller = LauncherController(application)
-    return application.exec()
+    debug_enabled = os.environ.get("VIBESEC_DEBUG", "").strip().lower() in {"1", "true", "yes", "on"}
+    logging.basicConfig(
+        level=logging.DEBUG if debug_enabled else logging.INFO,
+        format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
+        datefmt="%H:%M:%S",
+        stream=sys.stdout,
+    )
+    _LOGGER.info("Starting VibeSec AI Studio 4.0.")
+    _LOGGER.info(
+        "Python %s | Qt platform: %s | debug: %s",
+        sys.version.split()[0],
+        os.environ.get("QT_QPA_PLATFORM", "default"),
+        "enabled" if debug_enabled else "disabled",
+    )
+    try:
+        application = QApplication(sys.argv)
+        application.setApplicationName("VibeSec AI Studio 4.0")
+        application.setOrganizationName("VibeSec")
+        application.setWindowIcon(QIcon(str(ICON_PATH)))
+        application.setFont(QFont("Inter", 10))
+        application.setQuitOnLastWindowClosed(False)
+        controller = LauncherController(application)
+        _LOGGER.info("Startup window ready; entering the Qt event loop.")
+        exit_code = application.exec()
+        _LOGGER.info("VibeSec closed with exit code %s.", exit_code)
+        return exit_code
+    except Exception:
+        _LOGGER.exception("VibeSec failed during startup.")
+        raise
 
 if __name__ == "__main__":
     raise SystemExit(main())
