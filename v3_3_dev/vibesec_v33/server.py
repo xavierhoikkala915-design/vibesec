@@ -304,6 +304,12 @@ class V33Handler(BaseHTTPRequestHandler):
             if path == "/api/browser/tabs/close":
                 tab_id = str(data.get("tab_id", ""))[:80]
                 return self._json(BROWSER.call("close_tab", tab_id))
+            if path == "/api/browser/control":
+                action = str(data.get("action", "")).strip().lower()
+                tab_id = data.get("tab_id")
+                if not isinstance(tab_id, str) or len(tab_id) > 80:
+                    tab_id = None
+                return self._json(BROWSER.call("control", action, tab_id, timeout=25))
             if path == "/api/browser/navigate":
                 if data.get("approved") is not True:
                     return self._error("Confirm navigation to this in-scope URL first.", 403)
@@ -466,6 +472,16 @@ class V33Handler(BaseHTTPRequestHandler):
                     command["finished_at"] = __import__("time").time()
                 EVENTS("extension", "Chrome JavaScript execution returned.", origin=command["origin"], success=command["status"] == "completed", command_id=command_id)
                 return self._json({"status": command["status"]})
+            if path == "/api/extension/detach":
+                with EXTENSION_LOCK:
+                    was_attached = EXTENSION_CONTEXT is not None
+                    EXTENSION_CONTEXT = None
+                with EXTENSION_COMMAND_LOCK:
+                    if EXTENSION_COMMAND and EXTENSION_COMMAND.get("status") in {"pending", "running"}:
+                        EXTENSION_COMMAND["status"] = "cancelled"
+                        EXTENSION_COMMAND["error"] = "The Chrome Companion attachment was disconnected from VibeSec Desktop."
+                EVENTS("extension", "Chrome Companion tab attachment was disconnected by the user.", was_attached=was_attached)
+                return self._json({"status": "disconnected", "was_attached": was_attached})
             if path == "/api/extension/attach":
                 page = data.get("page", {})
                 if not isinstance(page, dict):
