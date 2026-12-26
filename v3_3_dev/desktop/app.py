@@ -781,9 +781,16 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("VibeSec AI Studio — Desktop")
         self.resize(1180, 760)
         self.supervisor = BackendSupervisor(self)
+        self.ai_supervisor = AIServiceSupervisor(self)
         self.supervisor.output.connect(self.append_log)
         self.supervisor.state_changed.connect(self.on_backend_state)
+        self.ai_supervisor.output.connect(self.append_log)
+        self.ai_supervisor.state_changed.connect(self.on_ai_bridge_state)
         self._build_ui()
+        ai_page = self.workspace_pages.get("AI Studio")
+        if ai_page is not None:
+            ai_page.set_bridge_controls(self.ai_supervisor.start, self.ai_supervisor.restart, self.ai_supervisor.stop)
+
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.refresh_health)
         self.timer.start(2500)
@@ -836,11 +843,11 @@ class MainWindow(QMainWindow):
         top.addLayout(heading, 1)
         self.start_button = QPushButton("▶  Start VibeSec")
         self.start_button.setObjectName("primaryButton")
-        self.start_button.clicked.connect(self.supervisor.start)
+        self.start_button.clicked.connect(self.start_all_services)
         self.restart_button = QPushButton("↻  Restart")
-        self.restart_button.clicked.connect(self.supervisor.restart)
+        self.restart_button.clicked.connect(self.restart_all_services)
         self.stop_button = QPushButton("■  Stop")
-        self.stop_button.clicked.connect(self.supervisor.stop)
+        self.stop_button.clicked.connect(self.stop_all_services)
         top.addWidget(self.start_button)
         top.addWidget(self.restart_button)
         top.addWidget(self.stop_button)
@@ -974,6 +981,29 @@ class MainWindow(QMainWindow):
         self.backend_card.update_value(state, detail)
         self.append_log(detail)
 
+    def on_ai_bridge_state(self, state: str, detail: str) -> None:
+        self.ai_card.update_value(state, detail)
+        page = self.workspace_pages.get("AI Studio")
+        if page is not None:
+            page.set_bridge_status(state, detail)
+        self.append_log(detail)
+
+    def start_all_services(self) -> None:
+        self.append_log("Starting the VibeSec v3.3 core and the original v3.2 AI bridge...")
+        self.supervisor.start()
+        self.ai_supervisor.start()
+
+    def stop_all_services(self) -> None:
+        self.append_log("Stopping Desktop-managed AI and core services gracefully...")
+        self.ai_supervisor.stop()
+        self.supervisor.stop()
+
+    def restart_all_services(self) -> None:
+        self.append_log("Restarting Desktop-managed VibeSec services...")
+        self.ai_supervisor.stop()
+        self.supervisor.restart()
+        QTimer.singleShot(900, self.ai_supervisor.start)
+
     def _get_json(self, url: str) -> dict | None:
         return _request_json(url)
 
@@ -1008,13 +1038,38 @@ class MainWindow(QMainWindow):
             self.browser_card.update_value("Offline", "Start VibeSec to make the separate built-in browser available.")
             self.chrome_card.update_value("Not checked", "Your actual Chrome is independent; the extension attaches through the local VibeSec service.")
 
-        ai = self._get_json("http://127.0.0.1:8888/health")
-        if ai:
-            self.ai_card.update_value("Responding", "v3.2 AI endpoint answered.")
+        ai = self._get_json(V32_HEALTH_URL)
+        if ai and str(ai.get("version", "")).startswith("3.2"):
+            configured = [name for name, is_configured in (ai.get("api_keys") or {}).items() if is_configured]
+            detail = "Original v3.2 server · 127.0.0.1:8888"
+            if configured:
+                detail += " · configured: " + ", ".join(configured)
+            elif ai.get("api_keys") is not None:
+                detail += " · no provider keys configured in v3.2 Settings"
+            state = "Running" if ai.get("status") == "ok" else "Warning"
+            self.ai_card.update_value(state, detail)
+            page = self.workspace_pages.get("AI Studio")
+            if page is not None:
+                page.set_bridge_status(state, detail)
+        elif self.ai_supervisor.is_managed_running():
+            self.ai_card.update_value("Starting", "v3.2 process launched · waiting for /api/health on port 8888.")
+            page = self.workspace_pages.get("AI Studio")
+            if page is not None:
+                page.set_bridge_status("Starting", "Waiting for the original v3.2 health endpoint.")
+        elif self.ai_supervisor.last_error:
+            self.ai_card.update_value("Failed", self.ai_supervisor.last_error)
+            page = self.workspace_pages.get("AI Studio")
+            if page is not None:
+                page.set_bridge_status("Failed", self.ai_supervisor.last_error)
         else:
-            self.ai_card.update_value("Not connected", "Start the v3.2 AI backend separately for saved provider keys.")
+            self.ai_card.update_value("Not connected", "Press Start VibeSec or Start v3.2 AI Bridge in AI Studio.")
+            page = self.workspace_pages.get("AI Studio")
+            if page is not None:
+                page.set_bridge_status("Not connected", "Press Start v3.2 AI Bridge to launch your original v3.2 service.")
 
     def closeEvent(self, event) -> None:
+        if self.ai_supervisor.is_managed_running():
+            self.ai_supervisor.stop()
         if self.supervisor.is_managed_running():
             self.supervisor.stop()
         event.accept()
