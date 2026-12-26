@@ -155,6 +155,8 @@ class V33Handler(BaseHTTPRequestHandler):
         if not self._local_request():
             return self._error("Local-only access is enabled.", 403)
         parsed = urlparse(self.path)
+        if parsed.path.startswith("/api/") and not self._authorized():
+            return self._error("Missing or invalid VibeSec local pairing token.", 403)
         path = parsed.path
         try:
             if path in {"/", "/hud"}:
