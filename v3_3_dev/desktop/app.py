@@ -12,7 +12,7 @@ from PySide6.QtCore import QProcess, QTimer, Qt, Signal, QObject, QUrl
 from PySide6.QtGui import QAction, QDesktopServices, QFont
 from PySide6.QtWidgets import (
     QApplication, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit,
-    QMainWindow, QMessageBox, QPushButton, QPlainTextEdit, QStackedWidget,
+    QMainWindow, QMessageBox, QPushButton, QPlainTextEdit, QScrollArea, QStackedWidget,
     QVBoxLayout, QWidget, QListWidget, QListWidgetItem,
 )
 from workspaces import (
@@ -85,9 +85,17 @@ class BrowserLabPage(QWidget):
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
-        root = QVBoxLayout(self)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        body = QWidget()
+        root = QVBoxLayout(body)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(14)
+        scroll.setWidget(body)
+        outer.addWidget(scroll)
 
         intro = QLabel("Control the isolated Chromium session managed by VibeSec. These tabs are separate from your regular Chrome windows.")
         intro.setObjectName("muted")
