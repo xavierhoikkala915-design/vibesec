@@ -1,4 +1,5 @@
 import ast
+import json
 import unittest
 from pathlib import Path
 
@@ -55,9 +56,11 @@ class DesktopShellStaticTests(unittest.TestCase):
             "/api/browser/navigate",
         ):
             self.assertIn(endpoint, source)
-        for control in ("Launch Chromium", "+ New Tab", "Refresh Tabs", "Close Tab", "Navigate"):
+        for control in ("Launch Built-in Browser", "+ New Tab", "Refresh Tabs", "Close Tab", "Navigate"):
             self.assertIn(control, source)
-        self.assertIn('self.browser_lab_page = self.workspace_pages["Browser Lab"]', source)
+        self.assertIn('self.browser_lab_page = self.workspace_pages["Built-in Browser"]', source)
+        self.assertIn('"Real Chrome + Extension"', source)
+        self.assertIn('DashboardCard("Real Google Chrome"', source)
         self.assertIn("self.nav.setCurrentRow(2)", source)
 
     def test_desktop_workspace_module_compiles(self):
@@ -124,6 +127,30 @@ class DesktopShellStaticTests(unittest.TestCase):
             self.assertIn(feature, workspaces)
         self.assertIn('"/api/extension/detach"', server)
         self.assertIn("activeTab", workspaces)
+
+    def test_browser_targets_are_explicitly_separate(self):
+        app = DESKTOP_APP.read_text(encoding="utf-8")
+        browser_page_start = app.index("class BrowserLabPage(QWidget):")
+        browser_page_end = app.index("class BackendSupervisor", browser_page_start)
+        built_in = app[browser_page_start:browser_page_end]
+        workspaces = WORKSPACES.read_text(encoding="utf-8")
+        js_start = workspaces.index("class JavaScriptLabPage(WorkspacePage):")
+        js_end = workspaces.index("class AutomationCenterPage", js_start)
+        js_lab = workspaces[js_start:js_end]
+        chrome_start = workspaces.index("class ChromeCompanionPage(WorkspacePage):")
+        chrome_end = workspaces.index("class JavaScriptLabPage", chrome_start)
+        companion = workspaces[chrome_start:chrome_end]
+        extension_html = (ROOT / "extension" / "sidepanel.html").read_text(encoding="utf-8")
+        manifest = json.loads((ROOT / "extension" / "manifest.json").read_text(encoding="utf-8"))
+        self.assertIn('"Built-in Browser"', app)
+        self.assertIn('"Real Chrome + Extension"', app)
+        self.assertNotIn("/api/extension/", built_in)
+        self.assertNotIn("/api/browser/", companion)
+        self.assertIn('"/api/browser/js"', js_lab)
+        self.assertIn('"/api/extension/execute"', js_lab)
+        self.assertIn("normal Google Chrome", extension_html)
+        self.assertIn("activeTab", manifest.get("permissions", []))
+        self.assertNotIn("tabs", manifest.get("permissions", []))
 
     def test_browser_tab_switch_brings_page_to_front(self):
         source = BROWSER.read_text(encoding="utf-8")
