@@ -508,7 +508,7 @@ class JavaScriptLabPage(WorkspacePage):
         if not self.confirm(self, "Confirm Built-in Browser JavaScript", "Run this exact script only in the selected VibeSec Built-in Browser tab?\n\nIt will not run in your regular Google Chrome. Review the code first; it may change the page state."):
             return
         self.run_isolated.setEnabled(False)
-        self.status.setText("Executing in isolated Chromium...")
+        self.status.setText("Executing only in the VibeSec Built-in Browser...")
         self.api("POST", "/api/browser/js", {"source": source, "approved": True},
                  success=lambda result: self._execution_done(result.get("result")),
                  failure=self._execution_failed, timeout=60.0)
@@ -516,7 +516,7 @@ class JavaScriptLabPage(WorkspacePage):
     def _execution_done(self, result) -> None:
         self.run_isolated.setEnabled(True)
         self.result.setPlainText(json.dumps(result, indent=2, ensure_ascii=False, default=str))
-        self.status.setText("Isolated Chromium execution completed.")
+        self.status.setText("VibeSec Built-in Browser execution completed.")
 
     def _execution_failed(self, message: str) -> None:
         self.run_isolated.setEnabled(True)
