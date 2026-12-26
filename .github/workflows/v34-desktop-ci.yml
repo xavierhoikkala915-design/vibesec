@@ -1,0 +1,39 @@
+name: VibeSec v3.4 Desktop Checks
+
+on:
+  push:
+    branches: [v3.4-desktop-dev]
+    paths:
+      - "v3_3_dev/**"
+      - "VIBESEC_v3.4_*.md"
+      - ".github/workflows/v34-desktop-ci.yml"
+  pull_request:
+    branches: [v3.4-desktop-dev]
+    paths:
+      - "v3_3_dev/**"
+      - "VIBESEC_v3.4_*.md"
+      - ".github/workflows/v34-desktop-ci.yml"
+
+jobs:
+  desktop-foundation:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install v3.3 test dependencies
+        run: python -m pip install -r v3_3_dev/requirements.txt
+      - name: Compile Python sources
+        run: |
+          python -m compileall -q v3_3_dev/vibesec_v33
+          python -m py_compile v3_3_dev/desktop/app.py
+      - name: Run v3.3 and desktop static tests
+        working-directory: v3_3_dev
+        run: python -m unittest discover -s tests -v
+      - name: Check desktop shell scripts
+        run: |
+          bash -n v3_3_dev/desktop/setup-desktop.sh
+          bash -n v3_3_dev/desktop/start-desktop.sh
