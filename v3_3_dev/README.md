@@ -37,6 +37,14 @@ Keep the terminal open. Press Ctrl+C to stop the preview. The first browser laun
 
 If Chromium reports missing Linux libraries, install the dependencies for your Linux distribution, then run ./.venv/bin/python -m playwright install chromium again. Do not run the setup script as root.
 
+## Safe local demo target
+
+Open a second terminal, change into this folder, and run:
+
+    python3 demo_lab.py
+
+The harmless training page runs at http://127.0.0.1:8765. Add that exact origin to Scope Manager before navigating to it. It includes a sample form and client-side buttons for practicing inspect, click, fill, screenshots, and workflow actions.
+
 ## First-use safety setup
 
 1. Add the exact target origin, including scheme and non-default port if present (for example, https://lab.example.test or http://127.0.0.1:3000).
