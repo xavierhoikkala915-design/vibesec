@@ -248,6 +248,127 @@ function showResult(id, value) {
   document.getElementById(id).textContent = typeof value === "string" ? value : JSON.stringify(value, null, 2);
 }
 function status(id, text) { document.getElementById(id).textContent = text; }
+
+let chatTabHistory = [];
+let webPreferences = {theme:"cyan",compact:false,motion:true,defaultView:"chat",defaultProvider:"auto"};
+function switchWorkspaceTab(name) {
+  const chat = document.getElementById("chatWorkspace");
+  const workbench = document.getElementById("mainLayout");
+  const settings = document.getElementById("settingsWorkspace");
+  chat.classList.toggle("hidden", name !== "chat");
+  settings.classList.toggle("hidden", name !== "settings");
+  workbench.style.display = name === "workbench" ? "" : "none";
+  for (const [id,key] of [["navChat","chat"],["navWorkbench","workbench"],["navSettings","settings"]]) {
+    const button = document.getElementById(id);
+    if (button) button.classList.toggle("active", key === name);
+  }
+  try { localStorage.setItem("vibesec4.workspace", name); } catch (_) {}
+  if (name === "workbench") { refreshScope().catch(()=>{}); refreshBrowserTabs().catch(()=>{}); }
+}
+function appendChatTabBubble(role,text,provider) {
+  const feed=document.getElementById("chatTabFeed");
+  const bubble=document.createElement("div");
+  bubble.className="bubble "+(role==="user"?"user":"ai");
+  const meta=document.createElement("div");
+  meta.className="meta";
+  meta.textContent=role==="user"?"YOU":("VIBESEC · "+(provider||"AI"));
+  const body=document.createElement("div");
+  body.textContent=String(text||"");
+  bubble.append(meta,body);
+  feed.appendChild(bubble);
+  feed.scrollTop=feed.scrollHeight;
+}
+function setChatPrompt(value) {
+  const box=document.getElementById("chatTabPrompt");
+  box.value=value;
+  box.focus();
+}
+function newChatTab() {
+  chatTabHistory=[];
+  const feed=document.getElementById("chatTabFeed");
+  feed.replaceChildren();
+  appendChatTabBubble("ai","New conversation started. Your saved VibeSec v3.2 chat history is not deleted.","Chat");
+  document.getElementById("chatTabStatus").textContent="New conversation.";
+  document.getElementById("chatTabPrompt").focus();
+}
+async function sendChatTabMessage() {
+  const box=document.getElementById("chatTabPrompt");
+  const prompt=box.value.trim();
+  if(!prompt)return;
+  const button=document.getElementById("chatTabSend");
+  button.disabled=true;
+  appendChatTabBubble("user",prompt,"You");
+  box.value="";
+  document.getElementById("chatTabStatus").textContent="Thinking…";
+  try {
+    const result=await api("/api/assistant",{
+      prompt,
+      mode:document.getElementById("chatTabMode").value,
+      provider:document.getElementById("chatTabProvider").value,
+      history:chatTabHistory.slice(-10),
+      context:"",
+      target:""
+    });
+    const reply=result.reply||"(No reply returned.)";
+    chatTabHistory.push({role:"user",text:prompt},{role:"ai",text:reply});
+    chatTabHistory=chatTabHistory.slice(-12);
+    appendChatTabBubble("ai",reply,result.provider||"VibeSec AI");
+    document.getElementById("chatTabStatus").textContent="Response received · "+(result.provider||"AI");
+    document.getElementById("chatConnection").textContent="AI bridge connected";
+    document.getElementById("chatConnection").classList.add("ok");
+  } catch(error) {
+    appendChatTabBubble("ai","The AI request could not complete: "+error.message+"\n\nCheck that the VibeSec AI bridge is running and a provider key is configured. Browser Lab does not need to be started.","Connection");
+    document.getElementById("chatTabStatus").textContent="AI bridge unavailable";
+  } finally {
+    button.disabled=false;
+    box.focus();
+  }
+}
+function applyWebPreferences() {
+  const root=document.documentElement;
+  const colors={
+    cyan:["#38bdf8","#2563eb","#a78bfa"],
+    violet:["#a78bfa","#6d28d9","#38bdf8"],
+    emerald:["#34d399","#047857","#60a5fa"],
+    amber:["#fbbf24","#b45309","#fb7185"]
+  };
+  const palette=colors[webPreferences.theme]||colors.cyan;
+  root.style.setProperty("--cyan",palette[0]);
+  root.style.setProperty("--blue",palette[1]);
+  root.style.setProperty("--purple",palette[2]);
+  document.body.classList.toggle("compact-ui",!!webPreferences.compact);
+  document.getElementById("webTheme").value=webPreferences.theme;
+  document.getElementById("webCompact").checked=!!webPreferences.compact;
+  document.getElementById("webMotion").checked=!!webPreferences.motion;
+  document.getElementById("webDefaultView").value=webPreferences.defaultView;
+  document.getElementById("webDefaultProvider").value=webPreferences.defaultProvider;
+  document.getElementById("chatTabProvider").value=webPreferences.defaultProvider;
+}
+function saveWebPreferences() {
+  webPreferences={
+    theme:document.getElementById("webTheme").value,
+    compact:document.getElementById("webCompact").checked,
+    motion:document.getElementById("webMotion").checked,
+    defaultView:document.getElementById("webDefaultView").value,
+    defaultProvider:document.getElementById("webDefaultProvider").value
+  };
+  try {
+    localStorage.setItem("vibesec4.preferences",JSON.stringify(webPreferences));
+    document.getElementById("webSettingsStatus").textContent="Preferences saved locally.";
+    applyWebPreferences();
+    switchWorkspaceTab(webPreferences.defaultView);
+  } catch(error) {
+    document.getElementById("webSettingsStatus").textContent="Could not save browser-local preferences: "+error.message;
+  }
+}
+document.getElementById("chatTabPrompt").addEventListener("keydown",event=>{
+  if(event.key==="Enter"&&!event.shiftKey){event.preventDefault();sendChatTabMessage();}
+});
+try {
+  const saved=JSON.parse(localStorage.getItem("vibesec4.preferences")||"{}");
+  webPreferences={...webPreferences,...saved};
+} catch(_) {}
+
 async function refreshHealth() {
   try {
     const result = await api("/api/health");

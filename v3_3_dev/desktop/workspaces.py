@@ -213,8 +213,6 @@ class AIStudioPage(WorkspacePage):
         self.mode.addItem("Coding Assistant", "code")
         self.mode.addItem("Data Analyst", "data")
         self.mode.addItem("Pentest Assistant", "pentest")
-        self.mode.addItem("Browser Co-Pilot", "browser")
-        self.mode.addItem("Code Helper", "code")
         self.mode.addItem("Findings & Reports", "findings")
         self.mode.addItem("AI Council", "council")
         mode_row.addWidget(self.mode, 1)
