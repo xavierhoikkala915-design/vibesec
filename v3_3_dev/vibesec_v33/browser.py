@@ -481,7 +481,7 @@ class BrowserWorker:
         """Collect a read-only snapshot from the active, explicitly scoped page."""
         self._ensure()
         origin = self.scope.require(self._page.url)
-        snapshot = self._page.evaluate("""() => {
+        snapshot = self._page.evaluate(r"""() => {
           const origin = location.origin;
           const toAction = (raw) => {
             try {
