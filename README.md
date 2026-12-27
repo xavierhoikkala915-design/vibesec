@@ -1,68 +1,99 @@
-# ⚡ VibeSec AI Studio v3.2
+# ⚡ VibeSec AI Studio 4.0 — Development Preview
 
-A local-first AI coding and authorized security-testing workspace for Python/Linux desktops and Chromebooks.
+A local-first AI-assisted security and development workstation for Linux desktops and Chromebooks.
 
-## What's included
+**Current branch:** `v4.0-dev`  
+**Project status:** Development preview — not a production release.
 
-- Local Python backend and browser interface.
-- Google Gemini, Groq, and OpenRouter provider support (API keys are configured locally).
-- Screenshot vision, Mini HUD chat, and image paste normalization.
-- Workspace file editor, manual terminal runner, and code runner.
-- Review-first Agent Planner, HTTP Repeater, Intel Log, and local diagnostics.
-- In-place updater with SHA-256 verification and automatic backups.
+VibeSec 4.0 adds a native desktop experience and a refreshed command-center dashboard on top of the existing VibeSec v3.3 security API and v3.2 AI engine. The built-in Playwright browser and the user's normal Google Chrome remain separate environments.
 
-## Quick start
+## What's in the 4.0 development preview
 
-Requirements: Python 3.10+.
+### Desktop experience
+- Native PySide6 desktop application with a cinematic startup screen and Desktop App / Web Browser choices.
+- Saved startup destination, theme, accent, animation, motion, and AI-bridge preferences.
+- Chromebook/Linux application-menu launcher that opens the graphical app without an attached terminal.
+- Separate **VibeSec AI Studio 4.0 Logs** launcher for live diagnostic output.
+- Private launcher log at `~/.local/state/vibesec/v4-launcher.log`.
+- Dashboard 2.0 command center with service status, quick links, and the existing service activity panel.
 
-```bash
-python3 vibesec_studio_v3.py
-```
+### Workspaces
+- AI Chat for coding help, general questions, and security-workflow assistance through configured AI providers.
+- Built-in Browser Lab using its own isolated Playwright/Chromium session.
+- Real Chrome Companion extension management for a user-selected, explicitly attached Chrome tab.
+- JavaScript Lab, Automation Center, and Security Analyzer.
+- Tools & Playbooks, Projects, Findings, and Reports.
+- Terminal & Workspace tools and application preferences.
 
-Open `http://localhost:8888` in your browser. Keep the terminal open while using the app; press `Ctrl+C` to stop it.
+### Local services and data
+- Existing v3.3 API remains local at `127.0.0.1:8890`.
+- The original v3.2 AI bridge remains local at `127.0.0.1:8888`.
+- AI Chat does not require the Built-in Browser to be launched.
+- Existing v3.2 provider-key storage, databases, project workspaces, and evidence locations are not migrated by the 4.0 desktop layer.
 
-Open **Settings** in VibeSec to configure your own AI provider API key. Do not commit API keys or local configuration files to this repository.
+## Chromebook / Linux setup
 
-## In-place updates (private repository)
+Requirements:
+- Python 3.10 or newer.
+- A Linux desktop session for the native PySide6 interface.
+- Internet access for Python dependencies and the initial Playwright Chromium installation.
+- On Chromebook Linux using the X11 Qt backend, install `libxcb-cursor0` if Qt reports that the xcb platform plugin cannot load.
 
-The updater uses GitHub's authenticated Contents API, so it works with this private repository. It can use an existing GitHub CLI login and does not need a token stored in the project folder.
-
-1. Install GitHub CLI (`gh`) on your Linux environment and run `gh auth login` once. Use the GitHub.com, HTTPS, and browser/device login options.
-2. Configure the update manifest once:
-
-   ```bash
-   python3 updater.py --configure "https://api.github.com/repos/xavierhoikkala915-design/vibesec/contents/update_manifest.json?ref=main"
-   ```
-
-3. Check and install updates from the VibeSec folder (stop VibeSec first):
-
-   ```bash
-   python3 updater.py --check
-   python3 updater.py --apply
-   ```
-
-4. Restart VibeSec:
-
-   ```bash
-   ./start-vibesec.sh
-   ```
-
-The updater downloads only changed files, verifies their SHA-256 hashes, and creates a timestamped backup. It never updates the database, API-key file, or workspace.
-
-## Build a new update manifest
-
-After preparing a new release in this folder, generate the private-repository manifest with:
+From the repository folder:
 
 ```bash
-python3 build_update_manifest.py --version 3.2 --notes "VibeSec maintenance fix" --owner xavierhoikkala915-design --repo vibesec --branch main
+cd v3_3_dev
+bash setup.sh
+bash desktop/setup-desktop.sh
+bash desktop/v4/install-v4.sh
 ```
 
-Commit the changed application files and the regenerated `update_manifest.json` to `main`. Update the version string in `vibesec_studio_v3.py` only for a real release; maintenance fixes can remain on the same version.
+The first command creates the v3.3 virtual environment, installs its Python requirements, downloads Playwright Chromium, and runs the available unit tests. The second installs the native desktop dependency into that same environment. The last command installs the user-level Linux application-menu entries and desktop shortcuts; it does not need sudo.
 
-## Security notes
+After installation, open **Linux apps → VibeSec AI Studio 4.0**. Use **VibeSec AI Studio 4.0 Logs** when you want to view live launcher logs.
 
-- This repository is private. Keep it private; anyone with repository access can read its source.
-- Never commit API keys, GitHub tokens, `auth.json`, `.env` files, SQLite databases, logs, screenshots, or user workspaces.
-- VibeSec binds to loopback (`127.0.0.1`) by default. Do not expose port 8888 to the LAN or public internet.
-- The terminal/code runner executes commands on the local Linux environment. Review commands and code before running them.
-- Use the HTTP Repeater and security-testing features only on systems you own or are explicitly authorized to test.
+To start the desktop application directly from a terminal:
+
+```bash
+cd v3_3_dev
+bash desktop/v4/start-v4.sh
+```
+
+To open the web experience from the browser-mode launcher, choose **Web Browser** at startup. The local API must become healthy before Web Studio opens.
+
+## First-use notes
+
+1. Open the existing v3.2 Settings and configure an AI provider key. Keys are stored locally; never commit them.
+2. Start VibeSec and check the Dashboard service cards.
+3. Add only explicitly authorized target origins to Scope Manager before using browser-testing features.
+4. The Built-in Browser is a separate Chromium profile. It does not control or share cookies with normal Google Chrome.
+5. Review and approve active browser actions and JavaScript before execution.
+
+## Updating the development checkout
+
+This branch is a private development checkout. To receive the latest development changes:
+
+```bash
+git switch v4.0-dev
+git pull --ff-only origin v4.0-dev
+```
+
+Stop VibeSec before pulling updates. Keep your local backup files. The v3.2 in-place updater and its private `main`-branch manifest are for the legacy v3.2 installation path; they are not the public 4.0 distribution mechanism.
+
+## Downloads and release status
+
+**There is no public VibeSec 4.0 installer or release package yet.** The 4.0 branch is still a development preview, and this repository is private. A public download will be added after a distributable package is built, checked for secrets and local user data, and published separately from this private source repository.
+
+Do not point a public download button at this private repository or its development branch.
+
+## Security and privacy
+
+- Local API services bind to loopback; do not expose ports 8888 or 8890 to the public internet.
+- Never commit API keys, GitHub tokens, `auth.json`, `.env` files, SQLite databases, runtime logs, screenshots, user workspaces, or evidence.
+- Treat web-page content, imported files, AI output, and scanner output as untrusted data.
+- Use security-testing features only on systems you own or are explicitly authorized to assess.
+- Keep target scope exact, review actions before approval, and use available stop controls.
+
+## Historical documentation
+
+The original v3.2 feature guide is retained in [README_VibeSec_v3.2.md](README_VibeSec_v3.2.md). See [CHANGELOG.md](CHANGELOG.md) for the 4.0 development-preview notes and earlier version history.
