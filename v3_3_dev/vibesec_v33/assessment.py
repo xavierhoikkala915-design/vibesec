@@ -273,6 +273,7 @@ def analyze_snapshot(snapshot: dict) -> dict:
     if not isinstance(links, list):
         links = []
     route_paths = set()
+    same_origin_link_count = 0
     external_link_count = 0
     for link in links[:200]:
         if not isinstance(link, dict):
@@ -280,13 +281,14 @@ def analyze_snapshot(snapshot: dict) -> dict:
         link_origin = str(link.get("origin", ""))[:300]
         pathname = str(link.get("pathname", ""))[:500]
         if link_origin == target_origin and pathname.startswith("/"):
+            same_origin_link_count += 1
             route_paths.add(pathname)
-        elif link_origin:
+        elif link_origin and link_origin != target_origin:
             external_link_count += 1
 
     surface = {
         "mode": "current_page_dom_inventory_only",
-        "same_origin_link_count": min(len(links), 200) - external_link_count,
+        "same_origin_link_count": same_origin_link_count,
         "external_link_count": external_link_count,
         "discovered_same_origin_routes": sorted(route_paths)[:100],
         "discovered_route_count": len(route_paths),
