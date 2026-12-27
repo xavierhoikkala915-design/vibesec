@@ -1011,9 +1011,12 @@ class MainWindow(QMainWindow):
             description_label.setWordWrap(True)
             action_button = QPushButton(button_text)
             action_button.setObjectName("dashboardShortcutButton")
-            action_button.clicked.connect(
-                lambda checked=False, target=nav_row: self.nav.setCurrentRow(target)
-            )
+            if nav_row == 2:
+                action_button.clicked.connect(self._open_browser_lab)
+            else:
+                action_button.clicked.connect(
+                    lambda checked=False, target=nav_row: self.nav.setCurrentRow(target)
+                )
             card_layout.addWidget(eyebrow_label)
             card_layout.addWidget(title_label)
             card_layout.addWidget(description_label, 1)
@@ -1169,6 +1172,10 @@ class MainWindow(QMainWindow):
             #dashboardPanelTitle { color: #c8d9ef; font-size: 10px; font-weight: 850; letter-spacing: 1.2px; }
             #dashboardPanelText { color: #91a3bb; font-size: 10px; }
         """)
+
+    def _open_browser_lab(self) -> None:
+        """Open the isolated Browser Lab from the Dashboard shortcut."""
+        self.nav.setCurrentRow(2)
 
     def change_page(self, index: int) -> None:
         self.stack.setCurrentIndex(max(0, index))
