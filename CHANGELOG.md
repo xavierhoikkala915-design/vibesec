@@ -6,6 +6,7 @@
 
 ### Security assessment engine
 - Added a read-only assessment engine for the active, exact-scope Browser Lab page.
+- Added a bounded same-origin route inventory from links already present in the DOM; it records pathnames only, omits query values, and sends no extra requests.
 - Added observations for HTTPS transport, CSP and related security headers, framing policy, CORS wildcard exposure, server technology headers, form destinations, password form method, mixed content, and links opened in new tabs.
 - Added evidence, severity, confidence, and remediation guidance for each observation.
 - Every result is marked `needs_verification`; the engine does not declare a confirmed vulnerability.
