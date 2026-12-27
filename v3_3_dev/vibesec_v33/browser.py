@@ -475,6 +475,109 @@ class BrowserWorker:
         self._emit("security_review", "Completed a passive security-header review. Results require human verification.")
         return result
 
+
+    def _do_assessment(self) -> dict:
+        """Collect a read-only snapshot from the active, explicitly scoped page."""
+        self._ensure()
+        origin = self.scope.require(self._page.url)
+        snapshot = self._page.evaluate("""() => {
+          const origin = location.origin;
+          const toAction = (raw) => {
+            try {
+              const u = new URL(raw || location.href, location.href);
+              return {origin: u.origin, scheme: u.protocol.replace(':', '')};
+            } catch (_) {
+              return {origin: '', scheme: ''};
+            }
+          };
+          const forms = Array.from(document.forms).slice(0, 50).map(form => {
+            const action = toAction(form.action);
+            const passwordInputs = Array.from(form.querySelectorAll('input[type="password"]'));
+            return {
+              method: (form.method || 'GET').toUpperCase(),
+              action_origin: action.origin,
+              action_scheme: action.scheme,
+              has_password: passwordInputs.length > 0,
+              password_autocomplete_missing: passwordInputs.some(input => !input.hasAttribute('autocomplete')),
+              field_count: form.querySelectorAll('input,textarea,select,button').length
+            };
+          });
+          const selectors = 'script[src],iframe[src],link[rel~="stylesheet"][href],img[src],source[src],object[data]';
+          const resources = Array.from(document.querySelectorAll(selectors)).slice(0, 200).map(node => {
+            const raw = node.src || node.href || node.data || '';
+            try {
+              const u = new URL(raw, location.href);
+              let kind = node.tagName.toLowerCase();
+              if (kind === 'link') kind = 'stylesheet';
+              return {kind, scheme: u.protocol.replace(':', ''), host: u.host};
+            } catch (_) { return {kind: node.tagName.toLowerCase(), scheme: '', host: ''}; }
+          });
+          const unsafeBlankLinks = Array.from(document.querySelectorAll('a[target="_blank"]'))
+            .filter(a => {
+              const rel = (a.getAttribute('rel') || '').toLowerCase().split(/\\s+/);
+              return !rel.includes('noopener') && !rel.includes('noreferrer');
+            }).length;
+          return {
+            url: location.href,
+            title: document.title || '',
+            forms,
+            resources,
+            unsafe_blank_links: unsafeBlankLinks
+          };
+        }""")
+        from .assessment import analyze_snapshot
+        snapshot["headers"] = dict(self._main_security_headers.get("headers", {}))
+        snapshot["safe_url"] = self.safe_url(snapshot.get("url", ""))
+        snapshot["generated_at"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+        result = analyze_snapshot(snapshot)
+        result["target_origin"] = origin
+        self._emit("assessment", "Completed a read-only V4.1 security observation assessment.", origin=origin, findings=result["summary"]["total_observations"])
+        return result
+
+    def _do_mouse(self, action: str, x=None, y=None, value: str = "") -> dict:
+        """Perform one approved pointer/keyboard action inside the isolated browser page."""
+        self._ensure()
+        origin = self.scope.require(self._page.url)
+        action = str(action or "").strip().lower()
+        if action not in {"click", "move", "scroll", "type", "press"}:
+            raise BrowserError("Supported pointer/keyboard actions are click, move, scroll, type, and press.")
+        value = str(value or "")
+        if action in {"click", "move"}:
+            if isinstance(x, bool) or isinstance(y, bool):
+                raise BrowserError("Mouse coordinates must be numeric viewport coordinates.")
+            try:
+                x_value, y_value = float(x), float(y)
+            except (TypeError, ValueError) as exc:
+                raise BrowserError("Enter numeric X and Y viewport coordinates.") from exc
+            viewport = self._page.evaluate("() => ({width: window.innerWidth, height: window.innerHeight})")
+            if not (0 <= x_value < int(viewport["width"]) and 0 <= y_value < int(viewport["height"])):
+                raise BrowserError("Coordinates must be inside the active browser viewport.")
+            if action == "click":
+                self._page.mouse.click(x_value, y_value)
+            else:
+                self._page.mouse.move(x_value, y_value)
+        elif action == "scroll":
+            try:
+                delta = int(value)
+            except (TypeError, ValueError) as exc:
+                raise BrowserError("Scroll amount must be an integer number of pixels.") from exc
+            if delta == 0 or abs(delta) > 800:
+                raise BrowserError("Scroll amount must be between -800 and 800 pixels, excluding zero.")
+            self._page.mouse.wheel(0, delta)
+        elif action == "type":
+            if not value or len(value) > 200:
+                raise BrowserError("Keyboard text must contain 1–200 characters.")
+            self._page.keyboard.type(value, delay=5)
+        else:
+            allowed_keys = {"Tab", "Enter", "Escape", "ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight",
+                            "Home", "End", "PageDown", "PageUp", "Space", "Backspace", "Delete"}
+            if value not in allowed_keys:
+                raise BrowserError("That key is not allowed. Use Tab, Enter, Escape, arrows, Home, End, PageDown, PageUp, Space, Backspace, or Delete.")
+            self._page.keyboard.press(value)
+        self._emit("browser_input", "Performed one user-approved pointer/keyboard action in the isolated browser.", action=action, origin=origin)
+        return {"status": "ok", "action": action, "origin": origin, "url": self.safe_url(self._page.url),
+                "note": "Action was limited to the active in-scope VibeSec browser tab."}
+
     def _do_events(self, limit: int = 100) -> list[dict]:
         with self._events_lock:
             return list(self._events)[:max(1, min(int(limit), MAX_EVENTS))]
