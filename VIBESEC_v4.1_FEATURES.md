@@ -51,12 +51,11 @@ The V4.1 branch provides separate `install-v41.sh` and `uninstall-v41.sh` script
 
 These items are roadmap, not features claimed to be finished:
 1. Bounded same-origin surface inventory with page-count, time, and request-rate limits.
-2. Local source-code checks for common insecure patterns in supported Python and JavaScript projects.
-3. Dependency and configuration audits that read local manifests without uploading source code.
-4. Safer API test collections with baseline capture, non-destructive defaults, and per-request approval.
-5. Reproducible evidence bundles with redaction, confidence, timestamps, and remediation status.
-6. AI-assisted remediation drafts that cite the affected file/line and require developer review before a patch is applied.
-7. Retest workflows to compare the finding before and after a fix.
+2. Dependency and configuration audits that read local manifests without uploading source code.
+3. Safer API test collections with baseline capture, non-destructive defaults, and per-request approval.
+4. Reproducible evidence bundles with redaction, confidence, timestamps, and remediation status.
+5. AI-assisted remediation drafts that cite the affected file/line and require developer review before a patch is applied.
+6. Retest workflows to compare the finding before and after a fix.
 
 ## Safety and authorization model
 
