@@ -794,22 +794,46 @@ class SecurityAnalyzerPage(WorkspacePage):
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         root = QVBoxLayout(self)
-        root.addWidget(self.muted("Passive checks only in this workspace: inspect the active authorized browser page, review observed security headers/cookie flags, and view storage key names/attributes without collecting stored values."))
+        root.addWidget(self.muted(
+            "V4.1 adds a read-only assessment of the active, explicitly authorized Browser Lab page. "
+            "It reviews observed DOM structure and captured response headers only: no exploit payloads, "
+            "form submissions, credential collection, or out-of-scope requests."
+        ))
         row = QHBoxLayout()
+        self.assess_button = QPushButton("Run V4.1 Safe Assessment")
+        self.assess_button.setObjectName("primaryButton")
+        self.assess_button.clicked.connect(self.run_safe_assessment)
         self.inspect_button = QPushButton("Inspect Active Page")
-        self.inspect_button.setObjectName("primaryButton")
         self.inspect_button.clicked.connect(self.inspect_page)
         self.headers_button = QPushButton("Passive Header Review")
         self.headers_button.clicked.connect(self.review_headers)
         self.storage_button = QPushButton("Storage Metadata")
         self.storage_button.clicked.connect(self.review_storage)
-        for button in (self.inspect_button, self.headers_button, self.storage_button):
+        for button in (self.assess_button, self.inspect_button, self.headers_button, self.storage_button):
             row.addWidget(button)
         root.addLayout(row)
-        self.status = self.muted("Open an authorized page in Browser Lab first.")
+        self.status = self.muted("Open a page in Browser Lab and add its exact origin to Scope Manager first.")
         root.addWidget(self.status)
-        self.output = self.output_box()
+        self.output = self.output_box("Assessment observations and remediation guidance will appear here.")
         root.addWidget(self.output, 1)
+
+    def run_safe_assessment(self) -> None:
+        if not self.confirm(
+            self,
+            "Confirm authorized V4.1 assessment",
+            "Run a read-only assessment on the active Browser Lab page?\n\n"
+            "It inspects DOM metadata and captured response headers only. It does not send "
+            "test payloads, submit forms, collect input values, or initiate additional requests.\n\n"
+            "Continue only if you own this target or have explicit written permission."
+        ):
+            return
+        self.status.setText("Running read-only V4.1 assessment on the active in-scope page...")
+        self.api(
+            "POST", "/api/assessment/run",
+            {"approved": True, "authorization_confirmed": True},
+            success=lambda result: self._show_result("Assessment completed. Findings are unverified leads; review each observation.", result),
+            failure=self._error, timeout=45.0,
+        )
 
     def inspect_page(self) -> None:
         self.status.setText("Inspecting the active isolated-browser page...")
