@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="dark">
-<title>VibeSec AI Studio 4.0</title>
+<title>VibeSec AI Studio 4.1</title>
 <style>
 :root{--bg:#070b14;--panel:#101827;--panel2:#0c1422;--line:#21334b;--text:#e7eefb;--muted:#8da1bb;--cyan:#38bdf8;--blue:#2563eb;--purple:#a78bfa;--green:#34d399;--amber:#fbbf24;--red:#fb7185}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 70% -10%,#142746 0,transparent 34%),var(--bg);color:var(--text);font:14px/1.45 Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
@@ -60,7 +60,7 @@ body.no-motion *,body.no-motion *::before,body.no-motion *::after{transition:non
 </head>
 <body>
 <header>
-  <div class="brand">⚡ VibeSec AI Studio <small>V4.0 DEV</small></div>
+  <div class="brand">⚡ VibeSec AI Studio <small>V4.1 DEV</small></div>
   <nav class="workspaceNav" aria-label="Main workspaces"><button id="navChat" class="workspaceNavBtn active" onclick="switchWorkspaceTab('chat')">Chat</button><button id="navWorkbench" class="workspaceNavBtn" onclick="switchWorkspaceTab('workbench')">Workbench</button><button id="navToolbox" class="workspaceNavBtn" onclick="switchWorkspaceTab('toolbox')">Toolbox</button><button id="navSettings" class="workspaceNavBtn" onclick="switchWorkspaceTab('settings')">Settings</button></nav>
   <div class="headerRight"><span id="healthPill" class="statusPill">Connecting…</span><button class="small" onclick="openHud()">Pop-out Mini HUD</button></div>
 </header>
@@ -185,6 +185,20 @@ pipx install pip-audit
           <div class="field"><label>Action</label><select id="actionType"><option value="click">Click</option><option value="fill">Fill</option></select></div>
         </div>
         <button style="margin-top:9px" onclick="runBrowserAction()">Review & run action</button>
+        <div class="sectionTitle">V4.1 safe assessment</div>
+        <div class="callout warn">Read-only checks for the active exact-scope page. The assessment inspects DOM metadata and captured response headers only; it does not submit forms, send exploit payloads, collect input values, or initiate extra requests. Findings need manual verification.</div>
+        <button class="primary" style="margin-top:9px" onclick="runSafeAssessment()">Run authorized read-only assessment</button>
+        <div class="sectionTitle">Mouse & keyboard · isolated Browser Lab only</div>
+        <div class="grid3">
+          <div class="field"><label>Action</label><select id="pointerAction"><option value="click">Click at X/Y</option><option value="move">Move pointer to X/Y</option><option value="scroll">Scroll vertically</option><option value="type">Type text</option><option value="press">Press allowed key</option></select></div>
+          <div class="field"><label>X coordinate</label><input id="pointerX" inputmode="numeric" placeholder="X (click/move)"></div>
+          <div class="field"><label>Y coordinate</label><input id="pointerY" inputmode="numeric" placeholder="Y (click/move)"></div>
+        </div>
+        <div class="row" style="margin-top:8px">
+          <input id="pointerValue" placeholder="Scroll pixels, text (max 200 chars), or key name">
+          <button onclick="runPointerControl()">Review & execute</button>
+        </div>
+        <div class="muted tiny" style="margin-top:6px">Only controls the active in-scope VibeSec Playwright tab, not your desktop mouse or normal Chrome. Clicks and Enter can submit forms. Do not type passwords or secrets.</div>
         <div class="sectionTitle">Page structure summary</div>
         <pre class="resultBox" id="inspectOutput">No inspection captured yet.</pre>
       </div>
@@ -712,6 +726,38 @@ async function runBrowserAction() {
     showResult("inspectOutput", result);
     await refreshEvents();
   } catch (error) { alert(error.message); }
+}
+async function runSafeAssessment() {
+  if (!confirm("Run a read-only security assessment on the active in-scope page?\\n\\nIt inspects DOM metadata and captured response headers only. It does not submit forms, send exploit payloads, collect input values, or initiate extra requests.\\n\\nContinue only if you own this target or have explicit written authorization.")) return;
+  try {
+    status("pageInfo", "Running read-only V4.1 assessment…");
+    const result = await api("/api/assessment/run", {approved:true, authorization_confirmed:true});
+    showResult("inspectOutput", result);
+    status("pageInfo", "V4.1 assessment complete · " + (result.summary?.total_observations || 0) + " observations · all require manual verification");
+    await refreshEvents();
+  } catch (error) {
+    showResult("inspectOutput", error.message);
+  }
+}
+async function runPointerControl() {
+  const action = document.getElementById("pointerAction").value;
+  const xText = document.getElementById("pointerX").value.trim();
+  const yText = document.getElementById("pointerY").value.trim();
+  const value = document.getElementById("pointerValue").value;
+  let x = null, y = null;
+  if (["click","move"].includes(action)) {
+    x = Number(xText); y = Number(yText);
+    if (!Number.isInteger(x) || !Number.isInteger(y)) return alert("Enter whole-number X/Y coordinates inside the browser viewport.");
+  }
+  const description = action.toUpperCase() + (x === null ? "" : " at X=" + x + ", Y=" + y) + (value ? "\\nInput: " + value : "");
+  if (!confirm("Perform this exact action inside the active in-scope VibeSec browser tab?\\n\\n" + description + "\\n\\nThis does not control your operating-system mouse or normal Chrome. A click or Enter can submit a page form. Do not type passwords or secrets.")) return;
+  try {
+    const result = await api("/api/browser/mouse", {action, x, y, value, approved:true});
+    showResult("inspectOutput", result);
+    await refreshEvents();
+  } catch (error) {
+    showResult("inspectOutput", error.message);
+  }
 }
 async function runJavaScript() {
   const source = document.getElementById("jsSource").value;
