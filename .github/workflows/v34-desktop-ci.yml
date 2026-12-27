@@ -1,12 +1,13 @@
-name: VibeSec 4.0 Development Checks
+name: VibeSec 4.1 Development Checks
 
 on:
   push:
-    branches: [v3.4-desktop-dev, v4.0-dev]
+    branches: [v3.4-desktop-dev, v4.0-dev, v4.1-dev]
     paths:
       - "v3_3_dev/**"
       - "VIBESEC_v3.4_*.md"
       - "VIBESEC_v4.0_*.md"
+      - "VIBESEC_v4.1_*.md"
       - ".github/workflows/v34-desktop-ci.yml"
   pull_request:
     branches: [v3.4-desktop-dev, v4.0-dev]
@@ -54,3 +55,5 @@ jobs:
           bash -n v3_3_dev/desktop/v4/start-v4.sh
           bash -n v3_3_dev/desktop/v4/install-v4.sh
           bash -n v3_3_dev/desktop/v4/uninstall-v4.sh
+          bash -n v3_3_dev/desktop/v4/install-v41.sh
+          bash -n v3_3_dev/desktop/v4/uninstall-v41.sh
