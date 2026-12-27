@@ -2,6 +2,26 @@
 
 A local-first AI coding and authorized security-testing workspace for Python/Linux desktops and Chromebooks.
 
+## VibeSec 4.0 development preview
+
+The current VibeSec 4.0 development preview is available from the public [GitHub repository](https://github.com/xavierhoikkala915-design/vibesec), on the [`v4.0-dev` branch](https://github.com/xavierhoikkala915-design/vibesec/tree/v4.0-dev).
+
+**Website:** https://vibesec-official.pages.dev
+
+To install the V4.0 preview on Chromebook / Debian Linux:
+
+```bash
+sudo apt update
+sudo apt install -y git python3 python3-venv python3-pip libxcb-cursor0
+git clone --branch v4.0-dev --single-branch https://github.com/xavierhoikkala915-design/vibesec.git vibesec
+cd vibesec/v3_3_dev
+bash setup.sh
+bash desktop/setup-desktop.sh
+bash desktop/v4/install-v4.sh
+```
+
+V4.0 is a development preview, not a production release. There is no packaged installer yet.
+
 ## What's included
 
 - Local Python backend and browser interface.
