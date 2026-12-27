@@ -9,7 +9,7 @@ VibeSec 4.1 adds a native desktop experience and a refreshed command-center dash
 
 ## Get VibeSec 4.1
 
-**Source code:** [Public GitHub repository](https://github.com/xavierhoikkala915-design/vibesec) · [V4.0 development branch](https://github.com/xavierhoikkala915-design/vibesec/tree/v4.1-dev)  
+**Source code:** [Public GitHub repository](https://github.com/xavierhoikkala915-design/vibesec) · [V4.1 development branch](https://github.com/xavierhoikkala915-design/vibesec/tree/v4.1-dev)  
 **Website:** https://vibesec-official.pages.dev
 
 ### Chromebook / Debian Linux install
@@ -47,6 +47,11 @@ When setup finishes, open **Linux apps → VibeSec AI Studio 4.1**. The separate
 - Pointer actions are individually confirmed, bounded to the browser viewport, and rate/size constrained. The feature does not control the operating-system mouse or normal Chrome.
 - Assessment does not submit forms, collect input values, send exploit payloads, or initiate out-of-scope requests.
 
+### Local source-code audit
+- Select a local Python or JavaScript/TypeScript project folder from Security Analyzer.
+- Checks common risky patterns such as dynamic code execution, shell-enabled subprocesses, unsafe deserialization, disabled TLS verification, DOM HTML sinks, and secret-like literal assignments.
+- The scan is read-only, runs locally, skips dependency/build folders, applies file-size/count limits, and redacts suspected secret values. Findings need developer review; static matches are not confirmed vulnerabilities.
+
 ## Workspaces
 - AI Chat for coding help, general questions, and security-workflow assistance through configured AI providers.
 - Built-in Browser Lab using its own isolated Playwright/Chromium session.
@@ -75,7 +80,7 @@ From the repository folder:
 cd v3_3_dev
 bash setup.sh
 bash desktop/setup-desktop.sh
-bash desktop/v4/install-v4.sh
+bash desktop/v4/install-v41.sh
 ```
 
 The first command creates the v3.3 virtual environment, installs its Python requirements, downloads Playwright Chromium, and runs the available unit tests. The second installs the native desktop dependency into that same environment. The last command installs the user-level Linux application-menu entries and desktop shortcuts; it does not need sudo.
@@ -108,11 +113,11 @@ git switch v4.1-dev
 git pull --ff-only origin v4.1-dev
 ```
 
-Stop VibeSec before pulling updates. Keep your local backup files. The v3.2 in-place updater and its legacy `main`-branch manifest are for the legacy v3.2 installation path; they are not the public 4.0 distribution mechanism.
+Stop VibeSec before pulling updates. Keep your local backup files. The v3.2 in-place updater and its legacy `main`-branch manifest are for the legacy v3.2 installation path; they are not the V4.1 distribution mechanism.
 
 ## Downloads and release status
 
-**There is no packaged VibeSec 4.1 installer yet.** The source code is public under GPL-3.0-only. The 4.0 branch remains a development preview, not a production release. Use the source-install instructions above; a packaged download will be added after it is built and tested.
+**There is no packaged VibeSec 4.1 installer yet.** The source code is public under GPL-3.0-only. The 4.1 branch remains a development preview, not a production release. Use the source-install instructions above; a packaged download will be added after it is built and tested.
 
 ## Security and privacy
 
