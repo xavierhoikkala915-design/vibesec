@@ -42,6 +42,7 @@ When setup finishes, open **Linux apps → VibeSec AI Studio 4.1**. The separate
 
 #### V4.1 security assessment and browser operator
 - Read-only page assessment of observed security headers, CORS, form configuration, mixed content, and new-tab link isolation.
+- Same-origin route inventory from links already present in the active page DOM; it records paths only, skips query values, and sends no extra requests.
 - Findings are leads marked for human verification, with severity, evidence, and remediation guidance; the assessment does not claim vulnerabilities are confirmed.
 - Approval-gated mouse and keyboard controls operate only inside the isolated VibeSec Playwright tab and require the exact target origin to be in Scope Manager.
 - Pointer actions are individually confirmed, bounded to the browser viewport, and rate/size constrained. The feature does not control the operating-system mouse or normal Chrome.
