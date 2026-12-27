@@ -44,6 +44,12 @@ Browser Lab includes pointer and keyboard actions for the active VibeSec Playwri
 
 Each action requires an explicit confirmation and the current page must remain inside the exact Scope Manager origin. These controls do not operate the operating-system mouse or the user's normal Google Chrome. Clicks and Enter can submit forms, so only use them against an authorized test target.
 
+## Local source-code audit
+
+Open **Security Analyzer → Local source-code audit**, choose a project folder, and confirm the read-only scan. The scanner checks supported Python and JavaScript/TypeScript files for common risky patterns such as dynamic evaluation, shell-enabled subprocesses, unsafe deserialization, disabled TLS verification, DOM HTML sinks, and secret-like assignments.
+
+The scanner runs locally, skips dependency/build folders, caps file and byte counts, does not execute the project, does not upload source, and hides secret-like values. Results are review leads, not confirmed vulnerabilities.
+
 ## Existing data and preferences
 
 The existing V3.3 database, provider keys, evidence folder, projects, findings, workflows, and V4 startup preferences are preserved. V4.1 does not migrate or delete existing user data.
