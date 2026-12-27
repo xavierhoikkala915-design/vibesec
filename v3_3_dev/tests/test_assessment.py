@@ -71,6 +71,22 @@ class PassiveAssessmentTests(unittest.TestCase):
         self.assertFalse(finding["evidence"]["values_collected"])
         self.assertNotIn("cookie_values", result)
 
+    def test_surface_inventory_lists_only_same_origin_paths(self):
+        result = analyze_snapshot({
+            "url": "https://lab.example.test/",
+            "links": [
+                {"origin": "https://lab.example.test", "pathname": "/login"},
+                {"origin": "https://lab.example.test", "pathname": "/admin"},
+                {"origin": "https://outside.example", "pathname": "/"},
+                {"origin": "", "pathname": ""},
+            ],
+        })
+        surface = result["surface"]
+        self.assertEqual(surface["same_origin_link_count"], 2)
+        self.assertEqual(surface["external_link_count"], 1)
+        self.assertEqual(surface["discovered_same_origin_routes"], ["/admin", "/login"])
+        self.assertEqual(surface["additional_requests_sent"], 0)
+
     def test_server_header_is_informational(self):
         result = analyze_snapshot({
             "url": "https://lab.example.test/",
