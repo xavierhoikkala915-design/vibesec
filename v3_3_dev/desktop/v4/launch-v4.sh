@@ -13,7 +13,7 @@ mkdir -p "$LOG_DIR"
 touch "$LOG_FILE"
 chmod 600 "$LOG_FILE"
 
-printf '\n[%s] VibeSec 4.0 desktop icon launch requested.\n' "$(date '+%Y-%m-%d %H:%M:%S')" >> "$LOG_FILE"
+printf '\n[%s] VibeSec 4.1 desktop icon launch requested.\n' "$(date '+%Y-%m-%d %H:%M:%S')" >> "$LOG_FILE"
 
 # Keep this process attached to the desktop launcher so the app stays alive,
 # while redirecting stdout/stderr to the dedicated log file.
