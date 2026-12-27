@@ -1,6 +1,35 @@
 # ⚡ VibeSec AI Studio — Changelog
 
-## v3.2 — Mini HUD & reliability update
+## v4.0 development preview — Desktop foundation and Dashboard 2.0
+
+**Status:** Development preview, not a production release.
+
+### Desktop launcher and startup
+- Added the VibeSec 4.0 cinematic startup experience with Desktop App and Web Browser choices.
+- Added saved startup, theme, accent, animation, reduce-motion, and AI-bridge preferences.
+- Added a Chromebook/Linux graphical application-menu launcher that opens the desktop app without an empty terminal window.
+- Added a separate **VibeSec AI Studio 4.0 Logs** launcher for live diagnostic output.
+- Added timestamped startup, workspace-selection, service-start, and shutdown messages.
+- Stored launcher logs privately at `~/.local/state/vibesec/v4-launcher.log`.
+
+### Dashboard 2.0
+- Added a command-center hero panel and live service-status summary.
+- Added quick access to AI Chat, Built-in Browser, Security Analyzer, and Projects.
+- Added a controlled-testing information panel and links to Web Studio and Mini HUD.
+- Preserved the existing service controls, navigation, workspace pages, and service activity log.
+
+### Existing platform integration
+- The native desktop app continues to use the existing v3.3 local security API and v3.2 AI bridge.
+- AI Chat remains independent of the optional Built-in Browser.
+- The Built-in Browser and the user's normal Google Chrome remain separate browser environments.
+- Existing databases, provider-key files, project workspaces, and evidence locations are preserved; the 4.0 desktop layer does not migrate them.
+
+### Release status
+- VibeSec 4.0 is still a development preview.
+- A public, installable download package has not yet been published.
+- The private source repository is not the public download location. A distributable package must be built and checked before a website download is enabled.
+
+## v3.2 — Mini HUD & reliability update (historical)
 
 **New — Mini HUD 2.0**
 - The floating HUD now has its own chat window.
