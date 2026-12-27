@@ -514,7 +514,7 @@ class BrowserWorker:
           });
           const unsafeBlankLinks = Array.from(document.querySelectorAll('a[target="_blank"]'))
             .filter(a => {
-              const rel = (a.getAttribute('rel') || '').toLowerCase().split(/\\s+/);
+              const rel = (a.getAttribute('rel') || '').toLowerCase().split(/\s+/);
               return !rel.includes('noopener') && !rel.includes('noreferrer');
             }).length;
           return {
