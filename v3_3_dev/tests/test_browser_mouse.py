@@ -34,6 +34,12 @@ class BrowserMouseControlTests(unittest.TestCase):
         with self.assertRaises(BrowserError):
             worker._do_mouse("move", True, 20, "")
 
+    def test_mouse_keyboard_actions_are_rate_limited(self):
+        worker = self.make_worker()
+        worker._last_mouse_action_at = time.monotonic()
+        with self.assertRaises(BrowserError):
+            worker._do_mouse("move", 10, 10, "")
+
     def test_scroll_has_a_small_bounded_delta(self):
         worker = self.make_worker()
         worker._do_mouse("scroll", None, None, "-400")
