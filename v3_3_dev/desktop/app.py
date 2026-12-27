@@ -855,7 +855,7 @@ class DashboardCard(QFrame):
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("VibeSec AI Studio 4.0")
+        self.setWindowTitle("VibeSec AI Studio 4.1")
         self.resize(1180, 760)
         self.supervisor = BackendSupervisor(self)
         self.ai_supervisor = AIServiceSupervisor(self)
@@ -900,7 +900,7 @@ class MainWindow(QMainWindow):
             self.nav.addItem(item)
         self.nav.setCurrentRow(0)
         side.addWidget(self.nav, 1)
-        foot = QLabel("V4.0 DEV · LINUX")
+        foot = QLabel("V4.1 DEV · LINUX")
         foot.setObjectName("muted")
         side.addWidget(foot)
 
@@ -953,7 +953,7 @@ class MainWindow(QMainWindow):
         hero_layout.setSpacing(18)
 
         hero_copy = QVBoxLayout()
-        hero_kicker = QLabel("VIBESEC 4.0  /  COMMAND CENTER")
+        hero_kicker = QLabel("VIBESEC 4.1  /  SECURITY WORKSTATION")
         hero_kicker.setObjectName("dashboardKicker")
         hero_title = QLabel("Your security workspace.\nAll in one view.")
         hero_title.setObjectName("dashboardHeadline")
