@@ -534,10 +534,14 @@ class BrowserWorker:
           };
         }""")
         from .assessment import analyze_snapshot
-        snapshot["headers"] = dict(self._main_security_headers.get("headers", {}))
-        snapshot["cookie_flags"] = list(self._main_security_headers.get("cookie_flags", []))
-        snapshot["http_status"] = self._main_security_headers.get("status")
-        snapshot["safe_url"] = self.safe_url(snapshot.get("url", ""))
+        current_safe_url = self.safe_url(snapshot.get("url", ""))
+        captured_headers = self._main_security_headers
+        if captured_headers.get("url") != current_safe_url:
+            captured_headers = {}
+        snapshot["headers"] = dict(captured_headers.get("headers", {}))
+        snapshot["cookie_flags"] = list(captured_headers.get("cookie_flags", []))
+        snapshot["http_status"] = captured_headers.get("status")
+        snapshot["safe_url"] = current_safe_url
         snapshot["generated_at"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
         result = analyze_snapshot(snapshot)
         result["target_origin"] = origin
