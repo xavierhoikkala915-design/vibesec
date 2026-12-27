@@ -215,6 +215,23 @@ def scan_directory(root: str | Path) -> dict:
             else:
                 found = _scan_javascript(path, text)
 
+            for line_no, line in enumerate(text.splitlines(), 1):
+                secret_match = _SECRET_ASSIGNMENT.search(line)
+                if secret_match:
+                    literal = secret_match.group(3).strip()
+                    lowered = literal.lower()
+                    if len(literal) >= 8 and not any(token in lowered for token in _PLACEHOLDERS):
+                        found.append(_finding(
+                            "secrets.hardcoded_assignment",
+                            "Secret-like literal assignment",
+                            "medium",
+                            line_no,
+                            "A string is assigned to a credential-like field name. The value is intentionally hidden; confirm that it is not a real credential.",
+                            "Load credentials from a local secret store or environment variable. Rotate any real credential that has been committed or shared.",
+                            "low",
+                            {"field_name": secret_match.group(1), "literal_redacted": True, "character_count": len(literal)},
+                        ))
+
             for item in found:
                 item["file"] = path.relative_to(base).as_posix()
                 if len(findings) < MAX_FINDINGS:
