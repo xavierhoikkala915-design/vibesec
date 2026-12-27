@@ -250,7 +250,7 @@ class BrowserWorker:
                     "content-security-policy", "strict-transport-security",
                     "x-content-type-options", "x-frame-options",
                     "referrer-policy", "permissions-policy",
-                    "access-control-allow-origin",
+                    "access-control-allow-origin", "access-control-allow-credentials",
                 )
                 selected = {name: str(headers.get(name, ""))[:1200] for name in names if headers.get(name)}
                 cookie = str(headers.get("set-cookie", ""))
@@ -527,6 +527,8 @@ class BrowserWorker:
         }""")
         from .assessment import analyze_snapshot
         snapshot["headers"] = dict(self._main_security_headers.get("headers", {}))
+        snapshot["cookie_flags"] = list(self._main_security_headers.get("cookie_flags", []))
+        snapshot["http_status"] = self._main_security_headers.get("status")
         snapshot["safe_url"] = self.safe_url(snapshot.get("url", ""))
         snapshot["generated_at"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
         result = analyze_snapshot(snapshot)
