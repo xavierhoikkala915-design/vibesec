@@ -864,31 +864,152 @@ class MainWindow(QMainWindow):
 
         self.stack = QStackedWidget()
         dashboard = QWidget()
+        dashboard.setObjectName("dashboardPage")
         dash_layout = QVBoxLayout(dashboard)
-        intro = QLabel("Two separate browsers. One VibeSec workstation.")
-        intro.setObjectName("sectionTitle")
-        description = QLabel(
-            "Chat works independently of the optional Browser Lab. The desktop shell manages the v3.3 API and original AI bridge, "
-            "Chrome extension, AI backend, projects, and evidence. Start the service when you're ready."
+        dash_layout.setContentsMargins(2, 2, 2, 10)
+        dash_layout.setSpacing(16)
+
+        hero = QFrame()
+        hero.setObjectName("dashboardHero")
+        hero_layout = QHBoxLayout(hero)
+        hero_layout.setContentsMargins(22, 20, 22, 20)
+        hero_layout.setSpacing(18)
+
+        hero_copy = QVBoxLayout()
+        hero_kicker = QLabel("VIBESEC 4.0  /  COMMAND CENTER")
+        hero_kicker.setObjectName("dashboardKicker")
+        hero_title = QLabel("Your security workspace.\nAll in one view.")
+        hero_title.setObjectName("dashboardHeadline")
+        hero_description = QLabel(
+            "Launch your workspaces, check service health, and keep authorized testing organized."
         )
-        description.setObjectName("muted")
-        description.setWordWrap(True)
-        dash_layout.addWidget(intro)
-        dash_layout.addWidget(description)
-        actions = QHBoxLayout()
-        open_button = QPushButton("Open Built-in Browser")
-        open_button.clicked.connect(lambda: self.nav.setCurrentRow(2))
-        web_studio_button = QPushButton("Open Full Web Studio")
+        hero_description.setObjectName("dashboardDescription")
+        hero_description.setWordWrap(True)
+        hero_copy.addWidget(hero_kicker)
+        hero_copy.addWidget(hero_title)
+        hero_copy.addWidget(hero_description)
+        hero_layout.addLayout(hero_copy, 1)
+
+        hero_status = QVBoxLayout()
+        hero_status.addStretch(1)
+        self.dashboard_status = QLabel("CHECKING SYSTEMS")
+        self.dashboard_status.setObjectName("dashboardStatus")
+        self.dashboard_status.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.dashboard_status_detail = QLabel("Checking the local API and AI bridge.")
+        self.dashboard_status_detail.setObjectName("dashboardStatusDetail")
+        self.dashboard_status_detail.setWordWrap(True)
+        self.dashboard_status_detail.setAlignment(Qt.AlignmentFlag.AlignRight)
+        hero_status.addWidget(self.dashboard_status, 0, Qt.AlignmentFlag.AlignRight)
+        hero_status.addWidget(self.dashboard_status_detail, 0, Qt.AlignmentFlag.AlignRight)
+        hero_status.addStretch(1)
+        hero_layout.addLayout(hero_status)
+        dash_layout.addWidget(hero)
+
+        quick_header = QHBoxLayout()
+        quick_title = QLabel("QUICK ACCESS")
+        quick_title.setObjectName("dashboardSectionTitle")
+        quick_caption = QLabel("Jump straight into a workspace")
+        quick_caption.setObjectName("dashboardSectionCaption")
+        quick_header.addWidget(quick_title)
+        quick_header.addStretch(1)
+        quick_header.addWidget(quick_caption)
+        dash_layout.addLayout(quick_header)
+
+        shortcuts = QHBoxLayout()
+        shortcuts.setSpacing(12)
+
+        def add_dashboard_shortcut(eyebrow, title, description, button_text, nav_row, object_name):
+            card = QFrame()
+            card.setObjectName("dashboardShortcut")
+            card.setProperty("accent", object_name)
+            card_layout = QVBoxLayout(card)
+            card_layout.setContentsMargins(15, 15, 15, 15)
+            card_layout.setSpacing(8)
+            eyebrow_label = QLabel(eyebrow)
+            eyebrow_label.setObjectName("dashboardShortcutEyebrow")
+            title_label = QLabel(title)
+            title_label.setObjectName("dashboardShortcutTitle")
+            description_label = QLabel(description)
+            description_label.setObjectName("dashboardShortcutDescription")
+            description_label.setWordWrap(True)
+            action_button = QPushButton(button_text)
+            action_button.setObjectName("dashboardShortcutButton")
+            action_button.clicked.connect(
+                lambda checked=False, target=nav_row: self.nav.setCurrentRow(target)
+            )
+            card_layout.addWidget(eyebrow_label)
+            card_layout.addWidget(title_label)
+            card_layout.addWidget(description_label, 1)
+            card_layout.addWidget(action_button)
+            shortcuts.addWidget(card, 1)
+
+        add_dashboard_shortcut(
+            "AI WORKSPACE", "AI Chat",
+            "Code, ask questions, and work with your connected AI providers.",
+            "OPEN CHAT  →", 1, "cyan"
+        )
+        add_dashboard_shortcut(
+            "ISOLATED BROWSER", "Browser Lab",
+            "Use the separate Playwright browser with its own session and storage.",
+            "OPEN BROWSER  →", 2, "violet"
+        )
+        add_dashboard_shortcut(
+            "SECURITY REVIEW", "Security Analyzer",
+            "Review authorized targets and organize security findings.",
+            "OPEN ANALYZER  →", 6, "amber"
+        )
+        add_dashboard_shortcut(
+            "WORK MANAGEMENT", "Projects",
+            "Keep scopes, notes, and assessment work organized.",
+            "OPEN PROJECTS  →", 8, "green"
+        )
+        dash_layout.addLayout(shortcuts)
+
+        lower_row = QHBoxLayout()
+        lower_row.setSpacing(12)
+
+        guidance = QFrame()
+        guidance.setObjectName("dashboardInfoPanel")
+        guidance_layout = QVBoxLayout(guidance)
+        guidance_layout.setContentsMargins(17, 15, 17, 15)
+        guidance_layout.setSpacing(6)
+        guidance_title = QLabel("BUILT FOR CONTROLLED TESTING")
+        guidance_title.setObjectName("dashboardPanelTitle")
+        guidance_text = QLabel(
+            "Keep activity within an explicitly authorized scope. Browser Lab stays separate "
+            "from your normal Google Chrome, and AI Chat works without launching Browser Lab."
+        )
+        guidance_text.setObjectName("dashboardPanelText")
+        guidance_text.setWordWrap(True)
+        guidance_layout.addWidget(guidance_title)
+        guidance_layout.addWidget(guidance_text)
+        lower_row.addWidget(guidance, 3)
+
+        more_panel = QFrame()
+        more_panel.setObjectName("dashboardInfoPanel")
+        more_layout = QVBoxLayout(more_panel)
+        more_layout.setContentsMargins(17, 15, 17, 15)
+        more_layout.setSpacing(8)
+        more_title = QLabel("MORE WAYS TO WORK")
+        more_title.setObjectName("dashboardPanelTitle")
+        more_layout.addWidget(more_title)
+        more_actions = QHBoxLayout()
+        web_studio_button = QPushButton("OPEN WEB STUDIO")
         web_studio_button.clicked.connect(lambda: webbrowser.open(APP_URL + "/"))
-        hud_button = QPushButton("Open Mini HUD")
+        hud_button = QPushButton("OPEN MINI HUD")
         hud_button.clicked.connect(lambda: webbrowser.open(APP_URL + "/hud"))
-        actions.addWidget(open_button)
-        actions.addWidget(web_studio_button)
-        actions.addWidget(hud_button)
-        actions.addStretch(1)
-        dash_layout.addLayout(actions)
+        more_actions.addWidget(web_studio_button)
+        more_actions.addWidget(hud_button)
+        more_layout.addLayout(more_actions)
+        lower_row.addWidget(more_panel, 2)
+        dash_layout.addLayout(lower_row)
         dash_layout.addStretch(1)
-        self.stack.addWidget(dashboard)
+
+        dashboard_scroll = QScrollArea()
+        dashboard_scroll.setWidgetResizable(True)
+        dashboard_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        dashboard_scroll.setWidget(dashboard)
+        self.stack.addWidget(dashboard_scroll)
 
         self.workspace_pages = {}
         page_definitions = [
@@ -951,6 +1072,25 @@ class MainWindow(QMainWindow):
             #primaryButton { background: #087e9c; border-color: #159dbd; font-weight: 700; }
             #primaryButton:hover { background: #0995b8; }
             QPlainTextEdit { background: #0a0e15; border: 1px solid #293449; border-radius: 8px; color: #a8d9c2; padding: 8px; font-family: monospace; }
+            #dashboardPage { background: transparent; }
+            #dashboardHero { background: qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #10283b,stop:.58 #17233b,stop:1 #292044); border: 1px solid #31516d; border-radius: 16px; }
+            #dashboardKicker { color: #71dfff; font-size: 10px; font-weight: 850; letter-spacing: 2px; }
+            #dashboardHeadline { color: #f1f7ff; font-size: 30px; font-weight: 850; }
+            #dashboardDescription { color: #a8bad2; font-size: 12px; }
+            #dashboardStatus { color: #a5f3d0; background: #103d38; border: 1px solid #247e6e; border-radius: 13px; padding: 8px 12px; font-size: 10px; font-weight: 850; letter-spacing: 1px; }
+            #dashboardStatusDetail { color: #9aabc5; font-size: 10px; }
+            #dashboardSectionTitle { color: #dbe9fa; font-size: 12px; font-weight: 850; letter-spacing: 1.5px; }
+            #dashboardSectionCaption { color: #8293ad; font-size: 10px; }
+            #dashboardShortcut { background: qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #172235,stop:1 #141d2c); border: 1px solid #2b3d55; border-radius: 13px; min-height: 168px; }
+            #dashboardShortcut:hover { border: 1px solid #4c88ae; }
+            #dashboardShortcutEyebrow { color: #69cfe9; font-size: 9px; font-weight: 850; letter-spacing: 1.4px; }
+            #dashboardShortcutTitle { color: #edf5ff; font-size: 18px; font-weight: 800; }
+            #dashboardShortcutDescription { color: #99aac1; font-size: 10px; }
+            #dashboardShortcutButton { background: #1b3b54; border: 1px solid #32617f; border-radius: 7px; padding: 8px 9px; color: #c9f1ff; font-size: 9px; font-weight: 850; }
+            #dashboardShortcutButton:hover { background: #245471; border-color: #5ac9ee; }
+            #dashboardInfoPanel { background: #131d2b; border: 1px solid #29394e; border-radius: 12px; }
+            #dashboardPanelTitle { color: #c8d9ef; font-size: 10px; font-weight: 850; letter-spacing: 1.2px; }
+            #dashboardPanelText { color: #91a3bb; font-size: 10px; }
         """)
 
     def change_page(self, index: int) -> None:
@@ -979,9 +1119,37 @@ class MainWindow(QMainWindow):
     def append_log(self, message: str) -> None:
         self.log.appendPlainText(message)
 
+    def _refresh_dashboard_status(self) -> None:
+        if not hasattr(self, "dashboard_status"):
+            return
+        backend = self.backend_card.value.text().strip()
+        ai = self.ai_card.value.text().strip()
+        if backend == "Failed" or ai == "Failed":
+            label = "ACTION REQUIRED"
+            detail = "A service reported an error. Review Service Activity below."
+            style = "color:#fecaca;background:#4a2029;border:1px solid #9b4654;"
+        elif backend == "Running" and ai == "Running":
+            label = "CORE SERVICES ONLINE"
+            detail = "Local API and AI bridge are responding."
+            style = "color:#a5f3d0;background:#103d38;border:1px solid #247e6e;"
+        elif backend == "Starting" or ai == "Starting":
+            label = "STARTING SERVICES"
+            detail = "VibeSec is waiting for a local service to become ready."
+            style = "color:#fde68a;background:#463719;border:1px solid #8c6b2b;"
+        else:
+            label = "READY WHEN YOU ARE"
+            detail = f"Local API: {backend}   ·   AI bridge: {ai}"
+            style = "color:#bae6fd;background:#17354b;border:1px solid #32617f;"
+        self.dashboard_status.setText(label)
+        self.dashboard_status.setStyleSheet(
+            style + "border-radius:13px;padding:8px 12px;font-size:10px;font-weight:850;letter-spacing:1px;"
+        )
+        self.dashboard_status_detail.setText(detail)
+
     def on_backend_state(self, state: str, detail: str) -> None:
         self.backend_card.update_value(state, detail)
         self.append_log(detail)
+        self._refresh_dashboard_status()
 
     def on_ai_bridge_state(self, state: str, detail: str) -> None:
         self.ai_card.update_value(state, detail)
@@ -989,6 +1157,7 @@ class MainWindow(QMainWindow):
         if page is not None:
             page.set_bridge_status(state, detail)
         self.append_log(detail)
+        self._refresh_dashboard_status()
 
     def start_all_services(self) -> None:
         self.append_log("Starting the VibeSec v3.3 core and the original v3.2 AI bridge...")
@@ -1068,6 +1237,8 @@ class MainWindow(QMainWindow):
             page = self.workspace_pages.get("Chat")
             if page is not None:
                 page.set_bridge_status("Not connected", "Press Start v3.2 AI Bridge to launch your original v3.2 service.")
+
+        self._refresh_dashboard_status()
 
     def closeEvent(self, event) -> None:
         if self.ai_supervisor.is_managed_running():
