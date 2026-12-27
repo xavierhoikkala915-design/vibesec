@@ -333,6 +333,18 @@ class V33Handler(BaseHTTPRequestHandler):
                     return self._error("Confirm the browser action before it is performed.", 403)
                 action = str(data.get("action", ""))
                 return self._json(BROWSER.call("action", action, str(data.get("selector", "")), str(data.get("value", ""))))
+            if path == "/api/assessment/run":
+                if data.get("approved") is not True or data.get("authorization_confirmed") is not True:
+                    return self._error("Confirm that you are authorized to assess the active in-scope target before running the passive assessment.", 403)
+                return self._json(BROWSER.call("assessment", timeout=40))
+            if path == "/api/browser/mouse":
+                if data.get("approved") is not True:
+                    return self._error("Review and approve the exact pointer/keyboard action first.", 403)
+                action = str(data.get("action", "")).strip().lower()
+                x = data.get("x")
+                y = data.get("y")
+                value = str(data.get("value", ""))
+                return self._json(BROWSER.call("mouse", action, x, y, value, timeout=20))
             if path == "/api/browser/js":
                 if data.get("approved") is not True:
                     return self._error("Review the JavaScript and confirm execution first.", 403)
