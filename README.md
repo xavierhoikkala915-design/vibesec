@@ -7,6 +7,29 @@ A local-first AI-assisted security and development workstation for Linux desktop
 
 VibeSec 4.0 adds a native desktop experience and a refreshed command-center dashboard on top of the existing VibeSec v3.3 security API and v3.2 AI engine. The built-in Playwright browser and the user's normal Google Chrome remain separate environments.
 
+## Get VibeSec 4.0
+
+**Source code:** [Public GitHub repository](https://github.com/xavierhoikkala915-design/vibesec) · [V4.0 development branch](https://github.com/xavierhoikkala915-design/vibesec/tree/v4.0-dev)  
+**Website:** https://vibesec-official.pages.dev
+
+### Chromebook / Debian Linux install
+
+VibeSec 4.0 is currently a source-based development preview. There is no packaged installer yet. Open the Linux Terminal:
+
+```bash
+sudo apt update
+sudo apt install -y git python3 python3-venv python3-pip libxcb-cursor0
+
+git clone --branch v4.0-dev --single-branch https://github.com/xavierhoikkala915-design/vibesec.git vibesec
+cd vibesec/v3_3_dev
+
+bash setup.sh
+bash desktop/setup-desktop.sh
+bash desktop/v4/install-v4.sh
+```
+
+When setup finishes, open **Linux apps → VibeSec AI Studio 4.0**. The separate **VibeSec AI Studio 4.0 Logs** entry opens launcher diagnostics.
+
 ## What's in the 4.0 development preview
 
 ### Desktop experience
@@ -82,9 +105,7 @@ Stop VibeSec before pulling updates. Keep your local backup files. The v3.2 in-p
 
 ## Downloads and release status
 
-**There is no public VibeSec 4.0 installer or release package yet.** The source code is available under GPL-3.0-only, but the 4.0 branch remains a development preview, not a production release. A downloadable package will be published after it is built and tested separately.
-
-Do not point a public download button at this private repository or its development branch.
+**There is no packaged VibeSec 4.0 installer yet.** The source code is public under GPL-3.0-only. The 4.0 branch remains a development preview, not a production release. Use the source-install instructions above; a packaged download will be added after it is built and tested.
 
 ## Security and privacy
 
