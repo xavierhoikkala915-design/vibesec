@@ -301,7 +301,7 @@ class BrowserLabPage(QWidget):
         for button in (self.back_button, self.forward_button, self.reload_button,
                        self.stop_loading_button, self.inspect_button, self.screenshot_button,
                        self.security_button, self.events_button, self.click_selector_button,
-                       self.fill_selector_button):
+                       self.fill_selector_button, self.pointer_button):
             button.setEnabled(bool(active))
 
     def control_browser(self, action: str) -> None:
