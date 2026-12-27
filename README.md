@@ -23,9 +23,9 @@ Open `http://localhost:8888` in your browser. Keep the terminal open while using
 
 Open **Settings** in VibeSec to configure your own AI provider API key. Do not commit API keys or local configuration files to this repository.
 
-## In-place updates (private repository)
+## Legacy V3.2 in-place updates
 
-The updater uses GitHub's authenticated Contents API, so it works with this private repository. It can use an existing GitHub CLI login and does not need a token stored in the project folder.
+The updater uses GitHub's authenticated Contents API, so it works with this repository. It can use an existing GitHub CLI login and does not need a token stored in the project folder.
 
 1. Install GitHub CLI (`gh`) on your Linux environment and run `gh auth login` once. Use the GitHub.com, HTTPS, and browser/device login options.
 2. Configure the update manifest once:
@@ -51,7 +51,7 @@ The updater downloads only changed files, verifies their SHA-256 hashes, and cre
 
 ## Build a new update manifest
 
-After preparing a new release in this folder, generate the private-repository manifest with:
+After preparing a new release in this folder, generate the update manifest with:
 
 ```bash
 python3 build_update_manifest.py --version 3.2 --notes "VibeSec maintenance fix" --owner xavierhoikkala915-design --repo vibesec --branch main
@@ -59,10 +59,20 @@ python3 build_update_manifest.py --version 3.2 --notes "VibeSec maintenance fix"
 
 Commit the changed application files and the regenerated `update_manifest.json` to `main`. Update the version string in `vibesec_studio_v3.py` only for a real release; maintenance fixes can remain on the same version.
 
+## V4.0 development preview
+
+The newer VibeSec 4.0 desktop experience is being developed on the [v4.0-dev branch](https://github.com/xavierhoikkala915-design/vibesec/tree/v4.0-dev). It is a development preview, not a production release. No public V4.0 installer is available yet.
+
 ## Security notes
 
-- This repository is private. Keep it private; anyone with repository access can read its source.
+- Never commit API keys, GitHub tokens, private configuration, local databases, logs, screenshots, or user workspaces.
 - Never commit API keys, GitHub tokens, `auth.json`, `.env` files, SQLite databases, logs, screenshots, or user workspaces.
 - VibeSec binds to loopback (`127.0.0.1`) by default. Do not expose port 8888 to the LAN or public internet.
 - The terminal/code runner executes commands on the local Linux environment. Review commands and code before running them.
 - Use the HTTP Repeater and security-testing features only on systems you own or are explicitly authorized to test.
+
+## License and copyright
+
+Copyright (C) 2026 Xavier Hoikkala.
+
+Unless a file or directory contains a separate notice, the original VibeSec AI Studio project code is licensed under the GNU General Public License, version 3.0 only. See [LICENSE](LICENSE) and [COPYRIGHT](COPYRIGHT). Third-party components, dependencies, and assets remain subject to their respective licenses.
