@@ -812,6 +812,25 @@ class SecurityAnalyzerPage(WorkspacePage):
         for button in (self.assess_button, self.inspect_button, self.headers_button, self.storage_button):
             row.addWidget(button)
         root.addLayout(row)
+
+        root.addWidget(self.heading("Local source-code audit"))
+        root.addWidget(self.muted(
+            "Scan a folder you select for common Python and JavaScript security patterns. "
+            "The audit runs locally, does not execute project code, does not upload files, "
+            "and hides secret-like literal values in its report."
+        ))
+        code_row = QHBoxLayout()
+        self.code_path = QLineEdit()
+        self.code_path.setPlaceholderText("Choose a project folder to inspect locally…")
+        browse_code = QPushButton("Browse…")
+        browse_code.clicked.connect(self.browse_code_directory)
+        self.code_audit_button = QPushButton("Run Local Code Audit")
+        self.code_audit_button.clicked.connect(self.run_local_code_audit)
+        code_row.addWidget(self.code_path, 1)
+        code_row.addWidget(browse_code)
+        code_row.addWidget(self.code_audit_button)
+        root.addLayout(code_row)
+
         self.status = self.muted("Open a page in Browser Lab and add its exact origin to Scope Manager first.")
         root.addWidget(self.status)
         self.output = self.output_box("Assessment observations and remediation guidance will appear here.")
@@ -834,6 +853,40 @@ class SecurityAnalyzerPage(WorkspacePage):
             success=lambda result: self._show_result("Assessment completed. Findings are unverified leads; review each observation.", result),
             failure=self._error, timeout=45.0,
         )
+
+    def browse_code_directory(self) -> None:
+        selected = QFileDialog.getExistingDirectory(
+            self, "Select Local Source Folder", str(Path.home())
+        )
+        if selected:
+            self.code_path.setText(selected)
+
+    def run_local_code_audit(self) -> None:
+        selected = Path(self.code_path.text().strip()).expanduser()
+        if not selected.exists() or not selected.is_dir():
+            self._error("Choose an existing local project directory first.")
+            return
+        try:
+            target = selected.resolve(strict=True)
+        except OSError as exc:
+            self._error(f"Could not resolve the selected directory: {exc}")
+            return
+        if not self.confirm(
+            self,
+            "Confirm local source audit",
+            "Run read-only static checks on this local folder?\n\n"
+            + str(target)
+            + "\n\nVibeSec will read supported Python and JavaScript/TypeScript files only. "
+              "It will not execute project code, modify files, upload source, or print secret-like values."
+        ):
+            return
+        python = ROOT / ".venv" / "bin" / "python"
+        executable = str(python) if python.is_file() else (shutil.which("python3") or "python3")
+        arguments = [
+            executable, "-m", "vibesec_v33.code_audit",
+            "--path", str(target),
+        ]
+        self.run_diagnostic(arguments, ROOT, self.output, self.status, timeout=180)
 
     def inspect_page(self) -> None:
         self.status.setText("Inspecting the active isolated-browser page...")
