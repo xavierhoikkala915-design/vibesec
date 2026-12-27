@@ -513,6 +513,12 @@ class BrowserWorker:
               return {kind, scheme: u.protocol.replace(':', ''), host: u.host};
             } catch (_) { return {kind: node.tagName.toLowerCase(), scheme: '', host: ''}; }
           });
+          const links = Array.from(document.querySelectorAll('a[href]')).slice(0, 200).map(a => {
+            try {
+              const u = new URL(a.href, location.href);
+              return {origin: u.origin, pathname: u.pathname};
+            } catch (_) { return {origin: '', pathname: ''}; }
+          });
           const unsafeBlankLinks = Array.from(document.querySelectorAll('a[target="_blank"]'))
             .filter(a => {
               const rel = (a.getAttribute('rel') || '').toLowerCase().split(/\s+/);
@@ -523,6 +529,7 @@ class BrowserWorker:
             title: document.title || '',
             forms,
             resources,
+            links,
             unsafe_blank_links: unsafeBlankLinks
           };
         }""")
