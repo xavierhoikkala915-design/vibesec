@@ -52,6 +52,25 @@ class PassiveAssessmentTests(unittest.TestCase):
         self.assertIn("content.mixed_active", rules)
         self.assertIn("dom.blank_target_rel", rules)
 
+    def test_wildcard_cors_is_only_an_informational_review_lead(self):
+        result = analyze_snapshot({
+            "url": "https://lab.example.test/",
+            "headers": {"Access-Control-Allow-Origin": "*"},
+        })
+        finding = next(row for row in result["findings"] if row["rule_id"] == "headers.cors_wildcard")
+        self.assertEqual(finding["severity"], "info")
+        self.assertEqual(finding["status"], "needs_verification")
+
+    def test_cookie_attribute_capture_never_contains_values(self):
+        result = analyze_snapshot({
+            "url": "https://lab.example.test/",
+            "cookie_flags": ["secure", "httponly"],
+        })
+        finding = next(row for row in result["findings"] if row["rule_id"] == "cookies.attribute_metadata")
+        self.assertEqual(finding["evidence"]["observed_attribute_names"], ["httponly", "secure"])
+        self.assertFalse(finding["evidence"]["values_collected"])
+        self.assertNotIn("cookie_values", result)
+
     def test_server_header_is_informational(self):
         result = analyze_snapshot({
             "url": "https://lab.example.test/",
