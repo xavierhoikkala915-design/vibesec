@@ -90,5 +90,5 @@ fi
 echo "VibeSec 4.1 graphical launcher installed."
 echo "Application-menu entry: $DESKTOP_FILE"
 echo "Separate live logs entry: $LOG_DESKTOP_FILE"
-echo "Launcher logs: ${XDG_STATE_HOME:-$HOME/.local/state}/vibesec/v4.1-launcher.log"
+echo "Launcher logs: ${XDG_STATE_HOME:-$HOME/.local/state}/vibesec/v4-launcher.log"
 echo "Open Linux apps and click VibeSec AI Studio 4.1."
