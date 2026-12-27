@@ -34,6 +34,16 @@ Browser Lab now exposes approval-gated pointer/keyboard actions in the VibeSec-o
 
 The backend re-checks the active page against Scope Manager, validates coordinates and input limits, and requires an explicit approval flag. Desktop and Web Studio each display an action confirmation. These controls operate only inside the isolated VibeSec browser; they do not control the operating-system mouse or normal Chrome.
 
+### 3. Local source-code audit
+The desktop Security Analyzer includes a folder picker for a read-only local audit of Python and JavaScript/TypeScript source files.
+
+Current checks include:
+- Python dynamic execution, shell-enabled subprocess calls, OS shell APIs, unsafe pickle/YAML deserialization, insecure temporary-file creation, and disabled TLS verification.
+- JavaScript/TypeScript eval/Function constructors, DOM HTML assignment sinks, and document.write.
+- Credential-like string assignments, with the assigned value omitted from evidence.
+
+The scanner skips dependency, virtual-environment, build, and VCS directories; caps file count and file/total sizes; does not execute source files; and does not upload source. Static matches are unverified leads that require code review and data-flow analysis.
+
 ### 3. Side-by-side installation
 The V4.1 branch provides separate `install-v41.sh` and `uninstall-v41.sh` scripts so its desktop menu entries can coexist with V4.0.
 
