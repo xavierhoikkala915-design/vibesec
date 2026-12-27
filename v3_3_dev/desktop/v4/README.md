@@ -33,7 +33,7 @@ Open **Security Analyzer → Run V4.1 Safe Assessment** after:
 
 The assessment reads page DOM metadata and captured response headers. It inspects HTTPS usage, security headers, CORS header observations, form configuration, mixed content, new-tab link isolation, and limited cookie attribute metadata.
 
-It does not submit forms, read input values, collect credentials, send exploit payloads, or initiate extra HTTP requests. Results are leads marked `needs_verification`, not confirmed vulnerabilities.
+It also lists same-origin pathnames already present in the current page DOM (up to 200 links); query values are not recorded. It does not submit forms, read input values, collect credentials, send exploit payloads, or initiate extra HTTP requests. Results are leads marked `needs_verification`, not confirmed vulnerabilities.
 
 ## V4.1 mouse and keyboard operator
 
