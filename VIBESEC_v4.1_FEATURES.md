@@ -19,6 +19,7 @@ Current observations include:
 - Password form configuration, without reading input values.
 - Mixed active/passive content references.
 - Links opened in a new tab without opener isolation.
+- A bounded same-origin route inventory from links already present in the active DOM (up to 200 links); it records pathnames only and sends no additional requests.
 - Limited cookie-attribute names already captured by Browser Lab; cookie values are never collected.
 
 Each result includes an observation, severity, confidence, evidence, and remediation guidance. Results are labelled `needs_verification`; an observation is not automatically a confirmed vulnerability.
