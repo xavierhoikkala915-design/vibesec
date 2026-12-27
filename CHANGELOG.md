@@ -18,7 +18,7 @@
 - The operator does not control the operating-system mouse or the user's normal Google Chrome.
 
 ### Verification
-- Added unit tests for passive assessment rules, CORS/cookie metadata handling, and browser pointer/keyboard bounds.
+- Added unit tests for passive assessment rules, CORS/cookie metadata, local source-audit findings, secret redaction, and browser pointer/keyboard bounds.
 - Preserved existing 4.0 launcher installation by adding separate V4.1 install/uninstall scripts.
 
 ## v4.0 development preview — Desktop foundation and Dashboard 2.0
