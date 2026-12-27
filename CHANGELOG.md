@@ -2,6 +2,10 @@
 
 ## v3.2 — Mini HUD & reliability update
 
+## v3.2 maintenance fix (no version bump)
+- Removed the extra browser confirmation pop-up before a Terminal command runs. Commands still execute only after the user presses **Run command** or Enter. The visible safety notice remains.
+
+
 **New — Mini HUD 2.0**
 - The floating HUD now has its own chat window.
 - Messages typed in the HUD are sent through the main Studio's selected provider and assistant mode.
@@ -34,9 +38,9 @@
 - HTTP Repeater, Intel Log, scratchpad notes, and local API-key settings.
 
 ## v3.2 maintenance addition — In-place terminal updater
-- Added updater.py to check remote release manifests and download changed application files.
+- Added `updater.py` to check remote release manifests and download only changed application files.
 - Added SHA-256 verification, timestamped backups, path safety checks, and rollback on failed installation.
-- Added build_update_manifest.py to create release manifests.
-- Kept update configuration and backups outside the app folder.
-- Excluded the database, API keys, and workspace from updates.
-- Added update-vibesec.sh as a terminal command for the updater.
+- Added `build_update_manifest.py` to create release manifests for a repository you control.
+- Kept update configuration and backups outside the app folder; database, API keys, and workspace are excluded.
+- A one-time HTTPS update source configuration is required because VibeSec does not yet have a hosted update repository.
+- Added `update-vibesec.sh` as a short terminal command for the updater.

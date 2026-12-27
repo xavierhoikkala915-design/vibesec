@@ -154,7 +154,7 @@ button,input,select,textarea{font:inherit;color:var(--text)}button,select,input{
     <div class="releaseHero">
       <span class="releaseEyebrow">✦ Release notes · latest</span>
       <h2>VibeSec v3.2 <span style="color:#7dd3fc">— Better together.</span></h2>
-      <p>A focused quality update: the Mini HUD now works as a real companion window, pasted screenshots are normalized before upload, the app includes a local system check, and VibeSec includes an in-place terminal updater. Your existing workspace and saved data stay in place.</p>
+      <p>A focused quality update: the Mini HUD works as a companion window, pasted screenshots are normalized, and VibeSec now includes an in-place terminal updater. Your existing workspace and saved data stay in place.</p>
       <div class="releaseHeroFoot">
         <div class="releaseStat"><b>v3.2</b><span>Current release</span></div>
         <div class="releaseStat"><b>HUD 2.0</b><span>Responses stay visible</span></div>
@@ -178,11 +178,12 @@ button,input,select,textarea{font:inherit;color:var(--text)}button,select,input{
       <article class="releaseCard"><div class="releaseCardHead"><div class="releaseIcon">🖼️</div><h3>More reliable screenshots</h3><span class="releasePill">FIX</span></div><p>Clipboard images are converted to JPEG and resized in the browser before upload. This fixes PNG/JPEG MIME mismatches and reduces oversized image requests.</p></article>
       <article class="releaseCard"><div class="releaseCardHead"><div class="releaseIcon">🩺</div><h3>Built-in diagnostics</h3><span class="releasePill">NEW</span></div><p>The system check reports backend version, Python version, database status, workspace permissions, and whether provider keys are configured—without revealing the keys.</p></article>
       <article class="releaseCard"><div class="releaseCardHead"><div class="releaseIcon">🧰</div><h3>Stability polish</h3><span class="releasePill">IMPROVED</span></div><p>Prevents overlapping chat sends, reports failed screenshot uploads clearly, keeps the agent in review-first mode, and preserves the existing local database and key storage locations.</p></article>
-       <article class="releaseCard"><div class="releaseCardHead"><div class="releaseIcon">🔄</div><h3>In-place terminal updater</h3><span class="releasePill">NEW</span></div><p>After a one-time update-source setup, run a terminal command to check for releases and download only changed files. Updates are SHA-256 verified and backed up before installation; the local database, API keys, and workspace are excluded.</p></article>
-     </div>
-     <h3 class="releaseSectionTitle">Release history</h3>
-     <div class="releaseTimeline">
-       <div class="timelineItem"><div class="timelineVersion">v3.2</div><div class="timelineBody"><b>HUD &amp; reliability update</b><p>Mini HUD responses and chat sync, clipboard screenshot normalization, local diagnostics, general stability fixes, and the in-place terminal updater with SHA-256 verification and backups.</p></div></div>
+      <article class="releaseCard"><div class="releaseCardHead"><div class="releaseIcon">⌨️</div><h3>Terminal prompt fix</h3><span class="releasePill">FIX</span></div><p>Removed the extra browser confirmation pop-up before running a Terminal command. A command still runs only when you deliberately press Run command or Enter; the on-screen safety notice remains.</p></article>
+      <article class="releaseCard"><div class="releaseCardHead"><div class="releaseIcon">🔄</div><h3>In-place terminal updater</h3><span class="releasePill">NEW</span></div><p>After a one-time update-source setup, run a terminal command to check for releases and download only changed files. Updates are SHA-256 verified and backed up before installation; the local database, API keys, and workspace are excluded.</p></article>
+    </div>
+    <h3 class="releaseSectionTitle">Release history</h3>
+    <div class="releaseTimeline">
+      <div class="timelineItem"><div class="timelineVersion">v3.2</div><div class="timelineBody"><b>HUD & reliability update</b><p>Mini HUD responses and chat sync, clipboard screenshot normalization, local diagnostics, the Terminal confirmation-dialog fix, and a maintenance updater that installs changed files in place (requires a one-time hosted update source).</p></div></div>
       <div class="timelineItem"><div class="timelineVersion">v3.1</div><div class="timelineBody"><b>Local Studio foundation</b><p>AI chat providers, screen vision, workspace files, terminal, agent planner, HTTP repeater, Intel Log, notes, and local API-key settings.</p></div></div>
     </div>
     <p class="hint" style="margin-top:14px">Still on the roadmap: broader speed work, live token streaming, smarter provider routing, project memory, Emergency Stop, the full seven-mode lineup, and a plugin system. Those will arrive in future +0.1 releases after testing.</p>
@@ -290,8 +291,7 @@ async function planAgent(){const goal=document.getElementById('agentGoal').value
 async function copyAgentPlan(){try{await navigator.clipboard.writeText(lastAgentProposal||document.getElementById('agentProposal').textContent);setStatus('agentStatus','Plan copied.','ok');}catch(e){setStatus('agentStatus','Clipboard unavailable.','error');}}
 function useAgentCommand(){const text=lastAgentProposal||document.getElementById('agentProposal').textContent;const match=text.match(/^\s*CMD:\s*(.+)$/m);if(!match){alert('The AI response did not include a CMD: line. Copy and review the proposed command manually.');return;}document.getElementById('cmdInput').value=match[1].replace(/^`|`$/g,'');switchTab('terminal');}
 
-async function runCmd(){const inp=document.getElementById('cmdInput');const cmd=inp.value.trim();if(!cmd)return;if(!confirm('Run this command on your computer?\n\n'+cmd+'\n\nOnly continue if you understand what it does.'))return;const out=document.getElementById('termOut');out.textContent+=`\n$ ${cmd}\nRunning…\n`;out.scrollTop=out.scrollHeight;try{const data=await api('/api/exec',{method:'POST',body:{cmd}});out.textContent+=`${data.stdout||''}${data.stderr||''}\n[exit ${data.code}]\n`; }catch(e){out.textContent+='Error: '+e.message+'\n';}out.scrollTop=out.scrollHeight;}
-
+async function runCmd(){const inp=document.getElementById('cmdInput');const cmd=inp.value.trim();if(!cmd)return;const out=document.getElementById('termOut');out.textContent+=`\n$ ${cmd}\nRunning…\n`;out.scrollTop=out.scrollHeight;try{const data=await api('/api/exec',{method:'POST',body:{cmd}});out.textContent+=`${data.stdout||''}${data.stderr||''}\n[exit ${data.code}]\n`; }catch(e){out.textContent+='Error: '+e.message+'\n';}out.scrollTop=out.scrollHeight;}
 function clearTerminal(){document.getElementById('termOut').textContent='Terminal cleared.';}
 function sendTermToAI(){const text=document.getElementById('termOut').textContent.slice(-5000);switchTab('studio');document.getElementById('promptBox').value='Analyze this terminal output and explain errors and safe next steps:\n\n'+text;}
 
