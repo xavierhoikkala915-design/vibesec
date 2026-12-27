@@ -17,6 +17,12 @@
 - Every action requires an explicit confirmation and an active exact-origin Scope Manager entry.
 - The operator does not control the operating-system mouse or the user's normal Google Chrome.
 
+### Local source-code audit
+- Added a folder-picker-driven, local-only static audit for Python and JavaScript/TypeScript.
+- Checks dynamic execution, shell-enabled subprocesses, unsafe deserialization, insecure temporary files, disabled TLS verification, DOM HTML sinks, and credential-like literal assignments.
+- Secret-like literal values are omitted from evidence; dependency and build folders are skipped and file/size limits are enforced.
+- Source code is not executed, modified, or uploaded. Every static match needs manual review.
+
 ### Verification
 - Added unit tests for passive assessment rules, CORS/cookie metadata, local source-audit findings, secret redaction, and browser pointer/keyboard bounds.
 - Preserved existing 4.0 launcher installation by adding separate V4.1 install/uninstall scripts.
