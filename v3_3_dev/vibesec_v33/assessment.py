@@ -269,6 +269,32 @@ def analyze_snapshot(snapshot: dict) -> dict:
             {"affected_link_count": unsafe_blank_links},
         )
 
+    links = snapshot.get("links", [])
+    if not isinstance(links, list):
+        links = []
+    route_paths = set()
+    external_link_count = 0
+    for link in links[:200]:
+        if not isinstance(link, dict):
+            continue
+        link_origin = str(link.get("origin", ""))[:300]
+        pathname = str(link.get("pathname", ""))[:500]
+        if link_origin == target_origin and pathname.startswith("/"):
+            route_paths.add(pathname)
+        elif link_origin:
+            external_link_count += 1
+
+    surface = {
+        "mode": "current_page_dom_inventory_only",
+        "same_origin_link_count": min(len(links), 200) - external_link_count,
+        "external_link_count": external_link_count,
+        "discovered_same_origin_routes": sorted(route_paths)[:100],
+        "discovered_route_count": len(route_paths),
+        "forms_observed": min(len(forms), 50),
+        "resources_observed": min(len(resources), 200),
+        "additional_requests_sent": 0,
+    }
+
     counts = Counter(row["severity"] for row in findings)
     return {
         "classification": "vibesec_passive_assessment",
@@ -285,11 +311,13 @@ def analyze_snapshot(snapshot: dict) -> dict:
         "credential_values_collected": False,
         "out_of_scope_requests_initiated": 0,
         "findings": findings,
+        "surface": surface,
         "summary": {
             "total_observations": len(findings),
             "by_severity": {key: counts.get(key, 0) for key in ("critical", "high", "medium", "low", "info")},
             "verified_vulnerabilities": 0,
             "requires_manual_verification": len(findings),
+            "discovered_same_origin_routes": surface["discovered_route_count"],
             "note": "Read-only DOM and response-header observations only. These are leads, not confirmed vulnerabilities. No exploit payloads were sent and no forms were submitted.",
         },
     }
