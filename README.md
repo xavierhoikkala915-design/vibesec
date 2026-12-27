@@ -2,25 +2,31 @@
 
 A local-first AI coding and authorized security-testing workspace for Python/Linux desktops and Chromebooks.
 
-## VibeSec 4.0 development preview
+## VibeSec 4.1 development preview
 
-The current VibeSec 4.0 development preview is available from the public [GitHub repository](https://github.com/xavierhoikkala915-design/vibesec), on the [`v4.0-dev` branch](https://github.com/xavierhoikkala915-design/vibesec/tree/v4.0-dev).
+The latest VibeSec 4.1 development preview is available on the public [GitHub repository](https://github.com/xavierhoikkala915-design/vibesec), on the [`v4.1-dev` branch](https://github.com/xavierhoikkala915-design/vibesec/tree/v4.1-dev).
 
 **Website:** https://vibesec-official.pages.dev
 
-To install the V4.0 preview on Chromebook / Debian Linux:
+V4.1 adds a read-only authorized-target assessment, an approval-gated mouse/keyboard operator for the isolated Browser Lab, and a local Python/JavaScript source-code audit. It remains a development preview, not a production release. All findings require human verification.
+
+### Chromebook / Debian Linux source install
+
+Open the Linux Terminal:
 
 ```bash
 sudo apt update
 sudo apt install -y git python3 python3-venv python3-pip libxcb-cursor0
-git clone --branch v4.0-dev --single-branch https://github.com/xavierhoikkala915-design/vibesec.git vibesec
+
+git clone --branch v4.1-dev --single-branch https://github.com/xavierhoikkala915-design/vibesec.git vibesec
 cd vibesec/v3_3_dev
+
 bash setup.sh
 bash desktop/setup-desktop.sh
-bash desktop/v4/install-v4.sh
+bash desktop/v4/install-v41.sh
 ```
 
-V4.0 is a development preview, not a production release. There is no packaged installer yet.
+When setup finishes, open **Linux apps → VibeSec AI Studio 4.1**. There is no packaged installer yet.
 
 ## What's included
 
@@ -81,11 +87,10 @@ Commit the changed application files and the regenerated `update_manifest.json` 
 
 ## V4.0 development preview
 
-The newer VibeSec 4.0 desktop experience is being developed on the [v4.0-dev branch](https://github.com/xavierhoikkala915-design/vibesec/tree/v4.0-dev). It is a development preview, not a production release. No public V4.0 installer is available yet.
+The earlier VibeSec 4.0 desktop foundation remains available on the [`v4.0-dev` branch](https://github.com/xavierhoikkala915-design/vibesec/tree/v4.0-dev). The newer development work is on `v4.1-dev`.
 
 ## Security notes
 
-- Never commit API keys, GitHub tokens, private configuration, local databases, logs, screenshots, or user workspaces.
 - Never commit API keys, GitHub tokens, `auth.json`, `.env` files, SQLite databases, logs, screenshots, or user workspaces.
 - VibeSec binds to loopback (`127.0.0.1`) by default. Do not expose port 8888 to the LAN or public internet.
 - The terminal/code runner executes commands on the local Linux environment. Review commands and code before running them.
