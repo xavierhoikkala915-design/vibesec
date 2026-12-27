@@ -1,5 +1,26 @@
 # ⚡ VibeSec AI Studio — Changelog
 
+## v4.1 development preview — authorized assessment and browser operator
+
+**Status:** Development preview. Not a production release or packaged installer.
+
+### Security assessment engine
+- Added a read-only assessment engine for the active, exact-scope Browser Lab page.
+- Added observations for HTTPS transport, CSP and related security headers, framing policy, CORS wildcard exposure, server technology headers, form destinations, password form method, mixed content, and links opened in new tabs.
+- Added evidence, severity, confidence, and remediation guidance for each observation.
+- Every result is marked `needs_verification`; the engine does not declare a confirmed vulnerability.
+- Assessment does not submit forms, read field values, collect credentials, send exploit payloads, or initiate additional HTTP requests.
+
+### Scoped browser operator
+- Added approval-gated pointer and keyboard actions inside the isolated VibeSec Playwright browser.
+- Added bounded viewport coordinates, a limited scroll range, short text input, and an allowlist of navigation keys.
+- Every action requires an explicit confirmation and an active exact-origin Scope Manager entry.
+- The operator does not control the operating-system mouse or the user's normal Google Chrome.
+
+### Verification
+- Added unit tests for passive assessment rules, CORS/cookie metadata handling, and browser pointer/keyboard bounds.
+- Preserved existing 4.0 launcher installation by adding separate V4.1 install/uninstall scripts.
+
 ## v4.0 development preview — Desktop foundation and Dashboard 2.0
 
 **Status:** Development preview, not a production release.
@@ -27,7 +48,7 @@
 ### Release status
 - VibeSec 4.0 is still a development preview.
 - A public, installable download package has not yet been published.
-- The private source repository is not the public download location. A distributable package must be built and checked before a website download is enabled.
+- The public source repository is available under GPL-3.0-only. A packaged installer must be built and checked before a website download is enabled.
 
 ## v3.2 — Mini HUD & reliability update (historical)
 
