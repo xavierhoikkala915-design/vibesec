@@ -71,18 +71,18 @@ To open the web experience from the browser-mode launcher, choose **Web Browser*
 
 ## Updating the development checkout
 
-This branch is a private development checkout. To receive the latest development changes:
+This branch is a development checkout. To receive the latest development changes:
 
 ```bash
 git switch v4.0-dev
 git pull --ff-only origin v4.0-dev
 ```
 
-Stop VibeSec before pulling updates. Keep your local backup files. The v3.2 in-place updater and its private `main`-branch manifest are for the legacy v3.2 installation path; they are not the public 4.0 distribution mechanism.
+Stop VibeSec before pulling updates. Keep your local backup files. The v3.2 in-place updater and its legacy `main`-branch manifest are for the legacy v3.2 installation path; they are not the public 4.0 distribution mechanism.
 
 ## Downloads and release status
 
-**There is no public VibeSec 4.0 installer or release package yet.** The 4.0 branch is still a development preview, and this repository is private. A public download will be added after a distributable package is built, checked for secrets and local user data, and published separately from this private source repository.
+**There is no public VibeSec 4.0 installer or release package yet.** The source code is available under GPL-3.0-only, but the 4.0 branch remains a development preview, not a production release. A downloadable package will be published after it is built and tested separately.
 
 Do not point a public download button at this private repository or its development branch.
 
@@ -97,3 +97,9 @@ Do not point a public download button at this private repository or its developm
 ## Historical documentation
 
 The original v3.2 feature guide is retained in [README_VibeSec_v3.2.md](README_VibeSec_v3.2.md). See [CHANGELOG.md](CHANGELOG.md) for the 4.0 development-preview notes and earlier version history.
+
+## License and copyright
+
+Copyright (C) 2026 Xavier Hoikkala.
+
+Unless a file or directory contains a separate notice, the original VibeSec AI Studio project code is licensed under the GNU General Public License, version 3.0 only. See [LICENSE](LICENSE) and [COPYRIGHT](COPYRIGHT). Third-party components, dependencies, and assets remain subject to their respective licenses.
