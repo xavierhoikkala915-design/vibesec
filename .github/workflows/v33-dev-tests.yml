@@ -2,7 +2,7 @@ name: VibeSec v3.3 development tests
 
 on:
   push:
-    branches: [v3.3-dev]
+    branches: [v3.3-dev, v4.1-dev]
     paths:
       - "v3_3_dev/**"
       - "VIBESEC_v3.3_*.md"
