@@ -203,6 +203,30 @@ class BrowserLabPage(QWidget):
         action_row.addWidget(self.fill_selector_button)
         root.addLayout(action_row)
 
+        pointer_label = QLabel("MOUSE & KEYBOARD · ISOLATED, IN-SCOPE BROWSER ONLY")
+        pointer_label.setObjectName("cardTitle")
+        root.addWidget(pointer_label)
+        root.addWidget(QLabel("Pointer coordinates are relative to the built-in browser viewport. Clicks and key presses can change page state; every action requires confirmation."))
+        pointer_row = QHBoxLayout()
+        self.pointer_action = QComboBox()
+        self.pointer_action.addItems(["click", "move", "scroll", "type", "press"])
+        self.pointer_x = QLineEdit()
+        self.pointer_x.setPlaceholderText("X")
+        self.pointer_x.setMaximumWidth(80)
+        self.pointer_y = QLineEdit()
+        self.pointer_y.setPlaceholderText("Y")
+        self.pointer_y.setMaximumWidth(80)
+        self.pointer_value = QLineEdit()
+        self.pointer_value.setPlaceholderText("Scroll pixels, text to type, or allowed key")
+        self.pointer_button = QPushButton("Review & Execute")
+        self.pointer_button.clicked.connect(self.run_mouse_control)
+        pointer_row.addWidget(self.pointer_action)
+        pointer_row.addWidget(self.pointer_x)
+        pointer_row.addWidget(self.pointer_y)
+        pointer_row.addWidget(self.pointer_value, 1)
+        pointer_row.addWidget(self.pointer_button)
+        root.addLayout(pointer_row)
+
         self.active_page = QLabel("No built-in browser tab is active. Click Launch Built-in Browser or + New Tab.")
         self.active_page.setObjectName("muted")
         self.active_page.setWordWrap(True)
@@ -366,6 +390,59 @@ class BrowserLabPage(QWidget):
             self.refresh_tabs()
         except Exception as exc:
             self._show_error(f"Page {action}", exc)
+
+    def run_mouse_control(self) -> None:
+        action = self.pointer_action.currentText()
+        x = y = None
+        value = self.pointer_value.text()
+        if action in {"click", "move"}:
+            try:
+                x = int(self.pointer_x.text().strip())
+                y = int(self.pointer_y.text().strip())
+            except ValueError:
+                QMessageBox.information(self, "Pointer Control", "Enter whole-number X and Y coordinates inside the browser viewport.")
+                return
+        if action == "scroll":
+            try:
+                delta = int(value.strip())
+            except ValueError:
+                QMessageBox.information(self, "Pointer Control", "Enter a vertical scroll amount in pixels, between -800 and 800.")
+                return
+            if delta == 0 or abs(delta) > 800:
+                QMessageBox.information(self, "Pointer Control", "Scroll amount must be between -800 and 800 pixels, excluding zero.")
+                return
+        if action == "type" and (not value or len(value) > 200):
+            QMessageBox.information(self, "Pointer Control", "Text input must contain 1–200 characters. Do not type passwords or secrets here.")
+            return
+        if action == "press" and value not in {
+            "Tab", "Enter", "Escape", "ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight",
+            "Home", "End", "PageDown", "PageUp", "Space", "Backspace", "Delete"
+        }:
+            QMessageBox.information(self, "Pointer Control", "Use an allowed navigation key: Tab, Enter, Escape, arrows, Home, End, PageDown, PageUp, Space, Backspace, or Delete.")
+            return
+        description = f"Action: {action}"
+        if action in {"click", "move"}:
+            description += f"\nViewport coordinates: X={x}, Y={y}"
+        if value:
+            description += f"\nInput: {value}"
+        if not QMessageBox.question(
+            self, "Confirm Browser Pointer / Keyboard Action",
+            "Perform this exact action inside the active in-scope VibeSec browser tab?\n\n"
+            + description
+            + "\n\nThis does not control your operating-system mouse or normal Chrome. A click or Enter can submit a page form.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        ) == QMessageBox.StandardButton.Yes:
+            return
+        try:
+            result = self._post("/api/browser/mouse", {
+                "action": action, "x": x, "y": y, "value": value, "approved": True,
+            }, timeout=20.0)
+            self.results.setPlainText(json.dumps(result, indent=2, ensure_ascii=False))
+            self.status.setText(f"Approved in-browser {action} action completed.")
+            self.refresh_tabs()
+        except Exception as exc:
+            self._show_error("Browser pointer / keyboard action", exc)
 
     def launch_browser(self) -> None:
         try:
