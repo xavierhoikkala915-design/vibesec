@@ -141,6 +141,31 @@ def analyze_snapshot(snapshot: dict) -> dict:
             {"x_frame_options": bool(headers.get("x-frame-options")), "csp_frame_ancestors": "frame-ancestors" in csp},
         )
 
+    cors_origin = headers.get("access-control-allow-origin", "").strip()
+    cors_credentials = headers.get("access-control-allow-credentials", "").strip().lower()
+    if cors_origin == "*":
+        add(
+            "headers.cors_wildcard",
+            "Wildcard CORS origin was observed",
+            "info",
+            "The captured response advertises Access-Control-Allow-Origin: *. This can be appropriate for public resources, but should be reviewed on endpoints that return user-specific or sensitive data.",
+            "Review CORS policies endpoint by endpoint. Use explicit trusted origins for authenticated or user-specific resources and verify credential behavior in a test environment.",
+            {"wildcard_origin": True, "allow_credentials": cors_credentials == "true"},
+        )
+
+    cookie_flags = snapshot.get("cookie_flags", [])
+    if isinstance(cookie_flags, (list, tuple, set)) and cookie_flags:
+        observed_flags = sorted({str(flag).lower() for flag in cookie_flags if str(flag).lower() in {"secure", "httponly", "samesite"}})
+        if observed_flags:
+            add(
+                "cookies.attribute_metadata",
+                "Cookie attribute metadata captured",
+                "info",
+                "The browser exposed some Set-Cookie attribute names. This is partial metadata and does not prove that every cookie has these attributes; cookie values were not collected.",
+                "Review each cookie in an authorized staging environment. Use Secure on HTTPS cookies, HttpOnly where JavaScript access is unnecessary, and an appropriate SameSite policy.",
+                {"observed_attribute_names": observed_flags, "values_collected": False},
+            )
+
     server_header = headers.get("server", "")
     powered_by = headers.get("x-powered-by", "")
     if server_header or powered_by:
@@ -250,6 +275,8 @@ def analyze_snapshot(snapshot: dict) -> dict:
         "target_origin": target_origin,
         "url": str(snapshot.get("safe_url") or url)[:1500],
         "title": str(snapshot.get("title", ""))[:250],
+        "http_status": snapshot.get("http_status"),
+        "cookie_flags_observed": sorted({str(flag).lower() for flag in snapshot.get("cookie_flags", []) if str(flag).lower() in {"secure", "httponly", "samesite"}}) if isinstance(snapshot.get("cookie_flags", []), (list, tuple, set)) else [],
         "generated_at": str(snapshot.get("generated_at", ""))[:80],
         "mode": "passive_read_only",
         "pages_tested": 1,
