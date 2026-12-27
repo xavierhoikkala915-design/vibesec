@@ -32,6 +32,7 @@ class BrowserWorker:
         self._pages: dict[str, Any] = {}
         self._active_page_id: str | None = None
         self._main_security_headers = {"url": "", "status": None, "headers": {}, "cookie_flags": []}
+        self._last_mouse_action_at = 0.0
         self._ready = threading.Event()
         self._startup_error: str | None = None
         self._thread = threading.Thread(target=self._run, name="VibeSecPlaywright", daemon=True)
@@ -544,6 +545,10 @@ class BrowserWorker:
         if action not in {"click", "move", "scroll", "type", "press"}:
             raise BrowserError("Supported pointer/keyboard actions are click, move, scroll, type, and press.")
         value = str(value or "")
+        now = time.monotonic()
+        last_action = float(getattr(self, "_last_mouse_action_at", 0.0))
+        if now - last_action < 0.15:
+            raise BrowserError("Pointer and keyboard actions are limited to one action every 150 milliseconds.")
         if action in {"click", "move"}:
             if isinstance(x, bool) or isinstance(y, bool):
                 raise BrowserError("Mouse coordinates must be numeric viewport coordinates.")
@@ -576,6 +581,7 @@ class BrowserWorker:
             if value not in allowed_keys:
                 raise BrowserError("That key is not allowed. Use Tab, Enter, Escape, arrows, Home, End, PageDown, PageUp, Space, Backspace, or Delete.")
             self._page.keyboard.press(value)
+        self._last_mouse_action_at = time.monotonic()
         self._emit("browser_input", "Performed one user-approved pointer/keyboard action in the isolated browser.", action=action, origin=origin)
         return {"status": "ok", "action": action, "origin": origin, "url": self.safe_url(self._page.url),
                 "note": "Action was limited to the active in-scope VibeSec browser tab."}
