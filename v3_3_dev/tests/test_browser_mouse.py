@@ -44,6 +44,7 @@ class BrowserMouseControlTests(unittest.TestCase):
         worker = self.make_worker()
         worker._do_mouse("scroll", None, None, "-400")
         worker._page.mouse.wheel.assert_called_once_with(0, -400)
+        worker._last_mouse_action_at = 0.0
         with self.assertRaises(BrowserError):
             worker._do_mouse("scroll", None, None, "4000")
 
