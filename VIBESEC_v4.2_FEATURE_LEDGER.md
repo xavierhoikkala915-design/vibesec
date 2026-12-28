@@ -63,7 +63,7 @@
 | Web technology fingerprinting and WAF hints | Foundation added: WAF provider hints from response headers are low-confidence only; technology fingerprint enrichment still planned |
 | Certificate extraction and TLS metadata | Foundation added: approved, verified TLS handshake |
 | Single-request HTTP metadata/header inspection | Foundation added: approved HEAD request; redirects are not followed |
-| Internal/external target classification | Foundation added: IP/local-domain heuristic; exact-origin scope remains the authorization authority |
+| Internal/external target classification | Foundation added: IP/local-domain heuristic; exact-origin scope remains the authorization authority |\n| Device-type classification from observed ports and banners | Foundation added: adapted LLMtary weighted heuristic; low/moderate confidence only |\n| CVSS v3.1 base-score calculator | Foundation added: adapted deterministic calculator with vector validation |\n| Subdomain-takeover signature matching | Foundation added: evidence-only candidate matching; no network requests and no automatic confirmation |
 | Two-phase analysis: service/version matching then specialist analysis | Foundation added: structured service inventory then opt-in NVD candidate correlation; specialist AI deep dives still planned |
 | CVE matching and NVD lookup/search | Foundation added: NVD CVE 2.0 client |
 | DNS, OSINT, and email-security checks | Foundation added: DNS A/MX/NS/TXT-SPF/DMARC/CAA profiles; broader OSINT and email posture research planned |
@@ -138,7 +138,7 @@ The tool manager must detect availability, show purpose/version, test connectivi
 ## G. License and attribution policy
 
 - VibeSec retains its existing GPL-3.0-only project license.
-- LLMtary is MIT-licensed. VibeSec now includes an adapted Python implementation of its `LLMSemaphore` concurrency pattern in `v3_3_dev/vibesec_v33/v42/llm_concurrency.py`, wired into the existing AI backend bridge. The upstream copyright and MIT license are preserved in `third_party/licenses/LLMtary-MIT.txt`.
+- LLMtary is MIT-licensed. VibeSec includes adapted Python implementations of its concurrency limiter, CVSS v3.1 calculator, weighted device classifier, and subdomain-takeover signature matcher. These are integrated as bounded backend utilities; takeover matching only reviews supplied evidence and does not issue network requests. Upstream copyright and MIT license are preserved in `third_party/licenses/LLMtary-MIT.txt`.
 - PenPeeper's repository license includes a Commons Clause restriction. Credit alone does not remove that restriction. The initial 4.2 work independently implements compatible concepts and does not copy PenPeeper source. Any later source-code reuse requires separate license review or written permission from its author.
 - See `THIRD_PARTY_NOTICES.md`.
 
