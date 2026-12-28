@@ -14,6 +14,7 @@ from vibesec_v33.v42.llmtary_adaptations import (
     cvss31_severity,
     detect_subdomain_takeover_candidate,
     device_evidence_indicators,
+    device_review_focus,
     has_active_directory_indicators,
     has_ajp_evidence,
     has_ipv6_evidence,
@@ -48,6 +49,32 @@ class LLMtaryAdaptationTests(unittest.TestCase):
             "demo.github.io", "normal website content"
         ))
 
+
+
+    def test_device_classifier_covers_llmtary_device_families(self):
+        cases = [
+            ({"address": "192.168.1.1", "open_ports": [{"port": 80}, {"port": 443}, {"port": 53}]}, "router"),
+            ({"open_ports": [{"port": 445}, {"port": 3389}], "device": {"os": "Windows Server 2022"}}, "windows_server"),
+            ({"open_ports": [{"port": 445}], "device": {"os": "Windows 11"}}, "windows_workstation"),
+            ({"open_ports": [{"port": 22}], "device": {"os": "Ubuntu Linux"}}, "linux_server"),
+            ({"open_ports": [{"port": 8008}, {"port": 8009}], "label": "Chromecast media device"}, "media_device"),
+            ({"open_ports": [{"port": 8080}], "banner": "FastAPI OpenAPI"}, "api_server"),
+            ({"open_ports": [{"port": 5432}], "banner": "PostgreSQL database"}, "database_server"),
+            ({"open_ports": [{"port": 161}], "banner": "Cisco network appliance"}, "network_appliance"),
+            ({"open_ports": [{"port": 23}], "banner": "ESP32 embedded IoT device"}, "iot_device"),
+        ]
+        for asset, expected in cases:
+            with self.subTest(expected=expected):
+                self.assertEqual(classify_device(asset)["device_type"], expected)
+
+    def test_device_review_focus_is_safe_and_tied_to_classification(self):
+        asset = {"open_ports": [{"port": 8080}], "banner": "FastAPI OpenAPI"}
+        result = device_review_focus(asset)
+        self.assertEqual(result["device_type"], "api_server")
+        self.assertIn("CORS", " ".join(result["focus_areas"]))
+        self.assertEqual(result["automation"], "manual_review_only")
+        self.assertNotIn("hydra", " ".join(result["focus_areas"]).lower())
+        self.assertNotIn("exploit", " ".join(result["focus_areas"]).lower())
 
     def test_device_classifier_accepts_llmtary_open_ports_shape(self):
         result = classify_device({
