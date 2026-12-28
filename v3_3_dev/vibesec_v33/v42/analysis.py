@@ -5,6 +5,8 @@ import ipaddress
 import re
 from urllib.parse import urlsplit
 
+from .llmtary_adaptations import calculate_cvss31, classify_device
+
 
 SERVICE_PORTS = {
     21: ("ftp", "file-transfer"),
@@ -140,6 +142,7 @@ def fingerprint_assets(assets: list[dict]) -> dict:
             "label": asset.get("label", ""),
             "address": asset.get("address", ""),
             "asset_type": asset.get("asset_type", ""),
+            "device_classification": classify_device(asset),
             "target_classification": classify_target(str(asset.get("address", ""))),
             "services": services,
             "hostnames": metadata.get("hostnames", [])[:50] if isinstance(metadata.get("hostnames", []), list) else [],
@@ -235,6 +238,10 @@ def prioritize_findings(findings: list[dict]) -> list[dict]:
             cvss = float(row.get("cvss") or 0)
         except (TypeError, ValueError):
             cvss = 0.0
+        if not cvss and row.get("cvss_vector"):
+            calculated = calculate_cvss31(str(row.get("cvss_vector")))
+            if calculated is not None:
+                cvss = calculated
         cvss = max(0.0, min(cvss, 10.0))
         # CVSS is a severity metric, not a probability; confidence remains a separate factor.
         score = round((cvss * 10 if cvss else severity_weight.get(severity, 1) * 12) * confidence_weight.get(confidence, 0.2), 2)
