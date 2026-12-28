@@ -1470,7 +1470,12 @@ class MainWindow(QMainWindow):
                 if page_class is not None:
                     # Heavy workspace widgets are created only when the user opens them.
                     page = page_class()
-                    old_page = self.stack.replaceWidget(target_index, page)
+                    old_page = self.stack.widget(target_index)
+                    if old_page is not None:
+                        # QStackedWidget has no replaceWidget(); remove and reinsert
+                        # at the same index so navigation rows keep stable indexes.
+                        self.stack.removeWidget(old_page)
+                    self.stack.insertWidget(target_index, page)
                     if old_page is not None:
                         old_page.deleteLater()
                     self.workspace_pages[name] = page
