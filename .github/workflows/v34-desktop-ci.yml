@@ -140,10 +140,15 @@ jobs:
                   encoding="utf-8",
               )
           PY
-      - name: Upgrade PenPeeper Flutter Quill for current Flutter API (temporary CI checkout only)
+      - name: Pin PenPeeper Flutter Quill compatibility fix (temporary CI checkout only)
         if: matrix.name == 'PenPeeper'
         working-directory: ${{ matrix.directory }}
-        run: flutter pub upgrade flutter_quill
+        run: |
+          cat > pubspec_overrides.yaml <<'YAML'
+          dependency_overrides:
+            flutter_quill: 11.5.1
+          YAML
+          flutter pub get
       - name: Resolve upstream dependencies
         working-directory: ${{ matrix.directory }}
         run: flutter pub get
