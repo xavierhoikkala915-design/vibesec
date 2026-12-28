@@ -492,6 +492,34 @@ class VibeSec42FoundationTests(unittest.TestCase):
 
 
 
+
+    def test_guided_reports_include_evidence_attachment_index_without_file_paths(self):
+        from vibesec_v33.v42.reporting import export_report
+        with tempfile.TemporaryDirectory() as tmp:
+            store = EngagementStore(Path(tmp) / "report-evidence.db")
+            engagement = store.create_engagement("Evidence report")
+            store.add_evidence_attachment(engagement["id"], "capture.txt", b"header evidence")
+            attachments = store.list_evidence_attachments(engagement["id"])
+            report = export_report(
+                [],
+                Path(tmp),
+                "json",
+                evidence_attachments=attachments,
+            )
+            payload = json.loads(Path(report["path"]).read_text(encoding="utf-8"))
+            self.assertEqual(payload["evidence_attachments"][0]["filename"], "capture.txt")
+            self.assertTrue(payload["evidence_attachments"][0]["sha256"])
+            self.assertNotIn("storage_name", json.dumps(payload))
+            markdown = export_report(
+                [],
+                Path(tmp),
+                "markdown",
+                evidence_attachments=attachments,
+            )
+            markdown_text = Path(markdown["path"]).read_text(encoding="utf-8")
+            self.assertIn("Evidence Attachments", markdown_text)
+            self.assertIn("Attachment files remain in the local evidence store", markdown_text)
+
     def test_reports_exclude_unverified_findings_by_default(self):
         from vibesec_v33.v42.reporting import export_report
         with tempfile.TemporaryDirectory() as tmp:

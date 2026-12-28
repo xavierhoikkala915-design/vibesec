@@ -4,6 +4,7 @@ import csv
 import html
 import json
 import os
+import re
 import time
 from pathlib import Path
 from typing import Any
@@ -28,6 +29,36 @@ def _safe_csv_cell(value: Any) -> str:
     if text.startswith(("=", "+", "-", "@", "\t", "\r")):
         return "'" + text
     return text
+
+
+def _safe_evidence_attachments(rows: list[dict] | None) -> list[dict]:
+    if rows is None:
+        return []
+    if not isinstance(rows, list) or len(rows) > 500:
+        raise ReportError("Evidence attachment index must contain at most 500 rows.")
+    safe = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        try:
+            size_bytes = max(0, min(int(row.get("size_bytes", 0)), 5 * 1024 * 1024))
+        except (TypeError, ValueError):
+            size_bytes = 0
+        digest = str(row.get("sha256") or "").lower()
+        if digest and not re.fullmatch(r"[a-f0-9]{64}", digest):
+            digest = ""
+        safe.append({
+            "id": str(row.get("id") or "")[:64],
+            "asset_id": str(row.get("asset_id") or "")[:64],
+            "finding_id": str(row.get("finding_id") or "")[:64],
+            "filename": str(row.get("filename") or "evidence")[:160],
+            "media_type": str(row.get("media_type") or "application/octet-stream")[:100],
+            "size_bytes": size_bytes,
+            "sha256": digest,
+            "description": str(row.get("description") or "")[:1000],
+            "created_at": str(row.get("created_at") or "")[:40],
+        })
+    return safe
 
 
 def _finding_evidence(row: dict) -> str:
@@ -64,6 +95,7 @@ def export_report(
     executive_summary: str = "",
     sections: dict | None = None,
     include_unverified: bool = False,
+    evidence_attachments: list[dict] | None = None,
 ) -> dict:
     if not isinstance(findings, list) or any(not isinstance(row, dict) for row in findings):
         raise ReportError("Findings must be a list of objects.")
@@ -91,6 +123,7 @@ def export_report(
     clean_title = str(title or "VibeSec Security Assessment Report")[:160]
     report_sections = _report_sections(findings, str(executive_summary or ""), sections)
     counts = _summary_counts(findings)
+    safe_attachments = _safe_evidence_attachments(evidence_attachments)
     document = {
         "generated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
         "title": clean_title,
@@ -100,6 +133,7 @@ def export_report(
         "excluded_unverified_count": 0 if include_unverified else excluded_count,
         "included_unverified": bool(include_unverified),
         "findings": findings,
+        "evidence_attachments": safe_attachments,
         "review_note": (
             "AI-assisted content and assessment observations require researcher review before external distribution. "
             + ("This report includes unverified findings at the operator's request." if include_unverified
@@ -140,6 +174,19 @@ def export_report(
                         "Evidence JSON:", "", _finding_evidence(row), "",
                         "Recommendation:", "", str(row.get("recommendation", "")), "",
                     ])
+        lines.extend(["## Evidence Attachments", ""])
+        if safe_attachments:
+            for item in safe_attachments:
+                lines.extend([
+                    f"- {item['filename']} · {item['media_type']} · {item['size_bytes']} bytes",
+                    f"  - SHA-256: {item['sha256'] or 'Unavailable'}",
+                    f"  - Finding: {item['finding_id'] or 'Engagement-level'} · Asset: {item['asset_id'] or 'Not linked'}",
+                    f"  - Description: {item['description'] or 'Not supplied'}",
+                ])
+        else:
+            lines.append("_No evidence attachments are linked to this engagement._")
+        lines.append("")
+        lines.append("_Attachment files remain in the local evidence store; this report contains metadata only._")
         path.write_text("\n".join(lines), encoding="utf-8")
     elif safe_format == "html":
         bars = []
@@ -165,6 +212,21 @@ def export_report(
                 '<pre>' + html.escape(_finding_evidence(row)) + '</pre>'
                 '<p><b>Recommendation:</b> ' + html.escape(str(row.get("recommendation", ""))) + '</p></article>'
             )
+        attachment_items = []
+        for item in safe_attachments:
+            attachment_items.append(
+                '<li><b>' + html.escape(item["filename"]) + '</b> · '
+                + html.escape(item["media_type"]) + ' · '
+                + str(item["size_bytes"]) + ' bytes<br><small>SHA-256: '
+                + html.escape(item["sha256"] or "Unavailable") + ' · Finding: '
+                + html.escape(item["finding_id"] or "Engagement-level") + ' · Asset: '
+                + html.escape(item["asset_id"] or "Not linked") + '</small></li>'
+            )
+        attachment_section = (
+            '<section><h2>Evidence Attachments</h2><ul>'
+            + ("".join(attachment_items) if attachment_items else "<li>No attachments linked.</li>")
+            + '</ul><p>Attachment files remain in the local evidence store; this report contains metadata only.</p></section>'
+        )
         page = (
             '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             '<title>' + html.escape(clean_title) + '</title><style>'
@@ -176,7 +238,8 @@ def export_report(
             '</style></head><body><main><header><h1>' + html.escape(clean_title) + '</h1>'
             '<p>Generated: ' + html.escape(document["generated_at"]) + '</p><p>' + html.escape(document["review_note"]) + '</p>'
             + "".join(bars) + '</header>' + sections_html + '<section><h2>Technical Findings</h2>'
-            + ("".join(cards) if cards else "<p>No findings recorded.</p>") + '</section></main></body></html>'
+            + ("".join(cards) if cards else "<p>No findings recorded.</p>") + '</section>'
+            + attachment_section + '</main></body></html>'
         )
         path.write_text(page, encoding="utf-8")
     else:
@@ -243,5 +306,23 @@ def _write_pdf(path: Path, document: dict) -> None:
                     Spacer(1, 10),
                 ]
                 story.append(KeepTogether(text))
+    story.append(Paragraph("Evidence Attachments", styles["Heading2"]))
+    if document["evidence_attachments"]:
+        for item in document["evidence_attachments"]:
+            detail = (
+                html.escape(item["filename"]) + " · " + html.escape(item["media_type"])
+                + " · " + str(item["size_bytes"]) + " bytes<br/>SHA-256: "
+                + html.escape(item["sha256"] or "Unavailable")
+                + "<br/>Finding: " + html.escape(item["finding_id"] or "Engagement-level")
+                + " · Asset: " + html.escape(item["asset_id"] or "Not linked")
+            )
+            story.append(Paragraph(detail, styles["SmallBody"]))
+            story.append(Spacer(1, 5))
+    else:
+        story.append(Paragraph("No attachments linked.", styles["BodyText"]))
+    story.append(Paragraph(
+        "Attachment files remain in the local evidence store; this report contains metadata only.",
+        styles["SmallBody"],
+    ))
     doc = SimpleDocTemplate(str(path), pagesize=A4, rightMargin=18 * mm, leftMargin=18 * mm, topMargin=16 * mm, bottomMargin=16 * mm)
     doc.build(story)

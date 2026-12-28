@@ -889,6 +889,7 @@ class V33Handler(BaseHTTPRequestHandler):
                     executive_summary=str(data.get("executive_summary", "")),
                     sections=data.get("sections") if isinstance(data.get("sections"), dict) else {},
                     include_unverified=data.get("include_unverified") is True,
+                    evidence_attachments=ENGAGEMENTS.list_evidence_attachments(engagement_id, limit=500),
                 )
                 EVENTS("report", "Exported a VibeSec 4.2 guided report.", path=report["path"], count=report["count"])
                 return self._json(report)
