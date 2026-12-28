@@ -498,7 +498,12 @@ class VibeSec42FoundationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             store = EngagementStore(Path(tmp) / "report-evidence.db")
             engagement = store.create_engagement("Evidence report")
-            store.add_evidence_attachment(engagement["id"], "capture.txt", b"header evidence")
+            store.add_evidence_attachment(
+                engagement["id"],
+                "capture.txt",
+                b"header evidence",
+                description="Authorization: Bearer super-secret-token",
+            )
             attachments = store.list_evidence_attachments(engagement["id"])
             report = export_report(
                 [],
