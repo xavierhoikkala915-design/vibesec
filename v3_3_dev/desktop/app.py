@@ -1071,10 +1071,6 @@ class MainWindow(QMainWindow):
         self.ai_supervisor.output.connect(self.append_log)
         self.ai_supervisor.state_changed.connect(self.on_ai_bridge_state)
         self._build_ui()
-        ai_page = self.workspace_pages.get("Chat")
-        if ai_page is not None:
-            ai_page.set_bridge_controls(self.ai_supervisor.start, self.ai_supervisor.restart, self.ai_supervisor.stop)
-
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.refresh_health)
         self.timer.start(2500)
@@ -1312,27 +1308,29 @@ class MainWindow(QMainWindow):
         dashboard_scroll.setWidget(dashboard)
         self.stack.addWidget(dashboard_scroll)
 
+        # Build lightweight placeholders now; construct each full workspace on first use.
         self.workspace_pages = {}
-        page_definitions = [
-            ("Chat", AIStudioPage),
-            ("Built-in Browser", BrowserLabPage),
-            ("Real Chrome + Extension", ChromeCompanionPage),
-            ("JavaScript Lab", JavaScriptLabPage),
-            ("Automation Center", AutomationCenterPage),
-            ("Security Analyzer", SecurityAnalyzerPage),
-            ("Tools & Playbooks", ToolsPlaybooksPage),
-            ("Projects", ProjectsPage),
-            ("Engagement Studio", EngagementStudioPage),
-            ("Findings", FindingsPage),
-            ("Reports", ReportsPage),
-            ("Terminal & Workspace", TerminalWorkspacePage),
-            ("Settings", SettingsPage),
-        ]
-        for name, page_class in page_definitions:
-            page = page_class()
-            self.workspace_pages[name] = page
-            self.stack.addWidget(page)
-        self.browser_lab_page = self.workspace_pages["Built-in Browser"]
+        self.workspace_factories = {
+            "Chat": AIStudioPage,
+            "Built-in Browser": BrowserLabPage,
+            "Real Chrome + Extension": ChromeCompanionPage,
+            "JavaScript Lab": JavaScriptLabPage,
+            "Automation Center": AutomationCenterPage,
+            "Security Analyzer": SecurityAnalyzerPage,
+            "Tools & Playbooks": ToolsPlaybooksPage,
+            "Projects": ProjectsPage,
+            "Engagement Studio": EngagementStudioPage,
+            "Findings": FindingsPage,
+            "Reports": ReportsPage,
+            "Terminal & Workspace": TerminalWorkspacePage,
+            "Settings": SettingsPage,
+        }
+        self.workspace_placeholders = {}
+        for name in self.workspace_factories:
+            placeholder = QWidget()
+            self.workspace_placeholders[name] = placeholder
+            self.stack.addWidget(placeholder)
+        self.browser_lab_page = None
 
         self.nav.currentRowChanged.connect(self.change_page)
         self.quick_switch_shortcut = QShortcut(QKeySequence("Ctrl+K"), self)
@@ -1462,8 +1460,33 @@ class MainWindow(QMainWindow):
         self.nav.setCurrentRow(2)
 
     def change_page(self, index: int) -> None:
-        self.stack.setCurrentIndex(max(0, index))
+        target_index = max(0, index)
         item = self.nav.item(index)
+        if item is not None and index > 0:
+            name = item.text()
+            if name not in self.workspace_pages:
+                page_class = self.workspace_factories.get(name)
+                if page_class is not None:
+                    # Heavy workspace widgets are created only when the user opens them.
+                    page = page_class()
+                    old_page = self.stack.replaceWidget(target_index, page)
+                    if old_page is not None:
+                        old_page.deleteLater()
+                    self.workspace_pages[name] = page
+                    self.workspace_placeholders.pop(name, None)
+                    if name == "Built-in Browser":
+                        self.browser_lab_page = page
+                    elif name == "Chat":
+                        page.set_bridge_controls(
+                            self.ai_supervisor.start,
+                            self.ai_supervisor.restart,
+                            self.ai_supervisor.stop,
+                        )
+                        page.set_bridge_status(
+                            self.ai_card.value.text(),
+                            self.ai_card.detail.text(),
+                        )
+        self.stack.setCurrentIndex(target_index)
         if item:
             self.page_title.setText(item.text())
             descriptions = {
