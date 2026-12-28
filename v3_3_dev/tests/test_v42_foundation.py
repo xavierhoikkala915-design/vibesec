@@ -239,5 +239,29 @@ class VibeSec42FoundationTests(unittest.TestCase):
 
 
 
+
+    def test_new_recon_profiles_are_fixed_and_rate_limited(self):
+        runner = CommandExecutor(ApprovalStore(Path(tempfile.mkdtemp()) / "approvals.json"))
+        for profile in (
+            "dns-ns", "dns-txt", "dns-spf", "dns-dmarc", "dns-caa",
+            "http-head", "whatweb-basic", "nuclei-safe-misconfig",
+            "ffuf-common-paths", "gobuster-common-paths",
+        ):
+            executable, argv, normalized, requires_scope = runner._build_argv(profile, "https://lab.example")
+            self.assertTrue(executable)
+            self.assertTrue(argv)
+            self.assertEqual(normalized, "https://lab.example" if profile in {
+                "http-head", "whatweb-basic", "nuclei-safe-misconfig",
+                "ffuf-common-paths", "gobuster-common-paths",
+            } else "lab.example")
+            self.assertTrue(requires_scope)
+        nuclei = runner._build_argv("nuclei-safe-misconfig", "https://lab.example")[1]
+        self.assertIn("2", nuclei)
+        self.assertIn("misconfig,ssl", nuclei)
+        ffuf = runner._build_argv("ffuf-common-paths", "https://lab.example")[1]
+        self.assertIn("v42-common-paths.txt", ffuf)
+
+
+
 if __name__ == "__main__":
     unittest.main()

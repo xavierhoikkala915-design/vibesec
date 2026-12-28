@@ -61,10 +61,10 @@ class CommandResult:
 # Presence in this catalogue does NOT mean a tool is automatically executable.
 TOOL_CATALOG: tuple[ToolDefinition, ...] = (
     ToolDefinition("nmap", "nmap", "Network and service discovery", ("nmap-connect-top20",)),
-    ToolDefinition("nuclei", "nuclei", "Template-based web checks"),
-    ToolDefinition("curl", "curl", "HTTP request diagnostics"),
+    ToolDefinition("nuclei", "nuclei", "Template-based web checks", ("nuclei-safe-misconfig",)),
+    ToolDefinition("curl", "curl", "HTTP request diagnostics", ("http-head",)),
     ToolDefinition("wget", "wget", "HTTP retrieval diagnostics"),
-    ToolDefinition("dig", "dig", "DNS record queries", ("dns-a", "dns-mx")),
+    ToolDefinition("dig", "dig", "DNS, mail security, and CAA record queries", ("dns-a", "dns-mx", "dns-ns", "dns-txt", "dns-spf", "dns-dmarc", "dns-caa")),
     ToolDefinition("host", "host", "DNS lookup utility"),
     ToolDefinition("openssl", "openssl", "TLS certificate inspection", ("tls-certificate",)),
     ToolDefinition("smbclient", "smbclient", "SMB share diagnostics"),
@@ -72,14 +72,14 @@ TOOL_CATALOG: tuple[ToolDefinition, ...] = (
     ToolDefinition("enum4linux-ng", "enum4linux-ng", "SMB/Windows inventory"),
     ToolDefinition("searchsploit", "searchsploit", "Offline public exploit-reference search", ("searchsploit-reference",)),
     ToolDefinition("sqlmap", "sqlmap", "SQL injection testing tool"),
-    ToolDefinition("gobuster", "gobuster", "Web content discovery"),
-    ToolDefinition("ffuf", "ffuf", "Web content discovery"),
+    ToolDefinition("gobuster", "gobuster", "Rate-limited common-path discovery", ("gobuster-common-paths",)),
+    ToolDefinition("ffuf", "ffuf", "Rate-limited common-path discovery", ("ffuf-common-paths",)),
     ToolDefinition("dirb", "dirb", "Web content discovery"),
     ToolDefinition("hydra", "hydra", "Credential-audit tool; disabled by default"),
     ToolDefinition("medusa", "medusa", "Credential-audit tool; disabled by default"),
     ToolDefinition("testssl.sh", "testssl.sh", "TLS configuration assessment"),
     ToolDefinition("nikto", "nikto", "Web-server assessment"),
-    ToolDefinition("whatweb", "whatweb", "Web technology fingerprinting"),
+    ToolDefinition("whatweb", "whatweb", "Web technology fingerprinting", ("whatweb-basic",)),
     ToolDefinition("snmpwalk", "snmpwalk", "SNMP inventory"),
     ToolDefinition("telnet", "telnet", "Legacy service connectivity"),
     ToolDefinition("msfconsole", "msfconsole", "Exploit framework; disabled by default"),
@@ -91,8 +91,18 @@ TOOL_CATALOG: tuple[ToolDefinition, ...] = (
 SAFE_PROFILES: dict[str, tuple[str, str]] = {
     "dns-a": ("dig", "A"),
     "dns-mx": ("dig", "MX"),
+    "dns-ns": ("dig", "NS"),
+    "dns-txt": ("dig", "TXT"),
+    "dns-spf": ("dig", "SPF/TXT"),
+    "dns-dmarc": ("dig", "DMARC/TXT"),
+    "dns-caa": ("dig", "CAA"),
+    "http-head": ("curl", "HEAD"),
     "tls-certificate": ("openssl", "s_client"),
     "nmap-connect-top20": ("nmap", "connect-top20"),
+    "whatweb-basic": ("whatweb", "passive-fingerprint"),
+    "nuclei-safe-misconfig": ("nuclei", "reviewed-misconfiguration-templates"),
+    "ffuf-common-paths": ("ffuf", "bounded-common-paths"),
+    "gobuster-common-paths": ("gobuster", "bounded-common-paths"),
     "searchsploit-reference": ("searchsploit", "reference-search"),
 }
 
@@ -233,11 +243,56 @@ class CommandExecutor:
                 raise CommandPolicyError("SearchSploit accepts a short product or version search phrase only.")
             args = [part for part in query.split() if part]
             return "searchsploit", ["--json", *args], query, False
-        host, _origin = normalize_target(target)
+        host, origin = normalize_target(target)
+        dns_name = f"_dmarc.{host}" if profile == "dns-dmarc" else host
         if profile == "dns-a":
             return "dig", ["+time=2", "+tries=1", "+short", host, "A"], host, True
         if profile == "dns-mx":
             return "dig", ["+time=2", "+tries=1", "+short", host, "MX"], host, True
+        if profile == "dns-ns":
+            return "dig", ["+time=2", "+tries=1", "+short", host, "NS"], host, True
+        if profile == "dns-txt":
+            return "dig", ["+time=2", "+tries=1", "+short", host, "TXT"], host, True
+        if profile == "dns-spf":
+            return "dig", ["+time=2", "+tries=1", "+short", host, "TXT"], host, True
+        if profile == "dns-dmarc":
+            return "dig", ["+time=2", "+tries=1", "+short", dns_name, "TXT"], host, True
+        if profile == "dns-caa":
+            return "dig", ["+time=2", "+tries=1", "+short", host, "CAA"], host, True
+        if profile == "http-head":
+            return "curl", [
+                "--head", "--silent", "--show-error", "--max-time", "8",
+                "--connect-timeout", "4", "--max-redirs", "0",
+                "--max-filesize", "1024", "--user-agent", "VibeSec-AI-Studio/4.2",
+                origin,
+            ], origin, True
+        if profile == "whatweb-basic":
+            return "whatweb", [
+                "--no-errors", "--color=never", "--max-threads=1",
+                "--open-timeout=5", "--read-timeout=5", "--wait=1",
+                "--aggression=1", "--follow-redirect=never", origin,
+            ], origin, True
+        if profile == "nuclei-safe-misconfig":
+            return "nuclei", [
+                "-u", origin, "-jsonl", "-silent",
+                "-tags", "misconfig,ssl",
+                "-severity", "info,low,medium",
+                "-rate-limit", "2", "-bulk-size", "1", "-c", "1",
+                "-timeout", "5", "-retries", "0", "-no-interactsh",
+            ], origin, True
+        if profile in {"ffuf-common-paths", "gobuster-common-paths"}:
+            if profile == "ffuf-common-paths":
+                return "ffuf", [
+                    "-w", "v42-common-paths.txt", "-u", origin.rstrip("/") + "/FUZZ",
+                    "-mc", "200,204,301,302,307,401,403",
+                    "-rate", "2", "-t", "1", "-timeout", "5",
+                    "-noninteractive", "-v",
+                ], origin, True
+            return "gobuster", [
+                "dir", "-u", origin, "-w", "v42-common-paths.txt",
+                "-t", "1", "--delay", "500ms", "--timeout", "5s",
+                "--no-error", "--no-progress",
+            ], origin, True
         if profile == "tls-certificate":
             return "openssl", ["s_client", "-connect", f"{host}:443", "-servername", host, "-brief"], host, True
         if profile == "nmap-connect-top20":
@@ -286,6 +341,13 @@ class CommandExecutor:
         lock = threading.Lock()
         try:
             with tempfile.TemporaryDirectory(prefix="vibesec-v42-") as cwd:
+                if profile in {"ffuf-common-paths", "gobuster-common-paths"}:
+                    wordlist = Path(cwd) / "v42-common-paths.txt"
+                    wordlist.write_text(
+                        "/robots.txt\\n/sitemap.xml\\n/.well-known/security.txt\\n/health\\n/status\\n/"
+                        "api\\n/docs\\n/swagger\\n/openapi.json\\n/actuator/health\\n/favicon.ico\\n/login\\n",
+                        encoding="utf-8",
+                    )
                 process = subprocess.Popen(
                     argv,
                     cwd=cwd,

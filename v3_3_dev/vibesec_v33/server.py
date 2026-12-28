@@ -406,9 +406,15 @@ class V33Handler(BaseHTTPRequestHandler):
                 profile = str(data.get("profile", ""))[:80]
                 target = str(data.get("target", ""))[:500]
                 tool_by_profile = {
-                    "dns-a": "dig", "dns-mx": "dig",
+                    "dns-a": "dig", "dns-mx": "dig", "dns-ns": "dig",
+                    "dns-txt": "dig", "dns-spf": "dig", "dns-dmarc": "dig", "dns-caa": "dig",
+                    "http-head": "curl",
                     "tls-certificate": "openssl",
                     "nmap-connect-top20": "nmap",
+                    "whatweb-basic": "whatweb",
+                    "nuclei-safe-misconfig": "nuclei",
+                    "ffuf-common-paths": "ffuf",
+                    "gobuster-common-paths": "gobuster",
                     "searchsploit-reference": "searchsploit",
                 }
                 tool = tool_by_profile.get(profile)

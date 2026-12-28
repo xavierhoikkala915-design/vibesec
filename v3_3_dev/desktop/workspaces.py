@@ -1553,8 +1553,17 @@ class EngagementStudioPage(WorkspacePage):
     PROFILES = (
         ("DNS A-record lookup", "dns-a"),
         ("DNS MX-record lookup", "dns-mx"),
+        ("DNS nameserver lookup", "dns-ns"),
+        ("DNS TXT / SPF lookup", "dns-spf"),
+        ("DNS DMARC lookup", "dns-dmarc"),
+        ("DNS CAA lookup", "dns-caa"),
+        ("HTTP response headers (HEAD)", "http-head"),
         ("TLS certificate inspection", "tls-certificate"),
         ("Nmap conservative top-20 TCP connect", "nmap-connect-top20"),
+        ("WhatWeb basic fingerprint", "whatweb-basic"),
+        ("Nuclei low-rate misconfiguration / TLS checks", "nuclei-safe-misconfig"),
+        ("FFUF bounded common-path discovery", "ffuf-common-paths"),
+        ("Gobuster bounded common-path discovery", "gobuster-common-paths"),
         ("SearchSploit local reference search", "searchsploit-reference"),
     )
 

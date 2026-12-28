@@ -40,7 +40,8 @@
 | Non-device findings and assets | Foundation added |
 | Finding severity, confidence, status, CVSS, and CVE link | Foundation added |
 | Incomplete, in-progress, verified, false-positive, and resolved states | Foundation added |
-| Tags and advanced finding search/filter | Foundation added |\n| Keyword/category search across services, findings, CVEs, and assets | Foundation added: finding keyword/tag filters in API and UI; cross-entity category search still planned |
+| Tags and advanced finding search/filter | Foundation added |
+| Keyword/category search across services, findings, CVEs, and assets | Foundation added: finding keyword/tag filters in API and UI; cross-entity category search still planned |
 | Move assets between engagements | Foundation added |
 | Manual finding-to-CVE association | Foundation added |
 | Engagement notes, scan notes, screenshots, and evidence attachments | Planned; note metadata model is present |
@@ -48,7 +49,8 @@
 | View original/raw scan output | Planned UI integration; bounded scan summaries are stored |
 | Avoid accidentally rerunning the same scan | Foundation added: per-asset/tool/profile cooldown fingerprint |
 | Multiple scan profiles and concurrent scan configuration | Planned; execution concurrency and UI controls remain |
-| Tool connectivity checks and tool-version display | Planned UI integration; tool-presence inventory exists in the service layer |\n| Tool installation guidance and user-approved install commands | Planned; no silent package installation |
+| Tool connectivity checks and tool-version display | Foundation added: tool-presence inventory exposed in desktop and Web Studio; direct connectivity/version checks remain planned |
+| Tool installation guidance and user-approved install commands | Planned; no silent package installation |
 | Ten themes / appearance presets | Planned; existing VibeSec appearance settings must be preserved |
 | Telnet client | Adapted: bounded, read-only connection/banner inspection first; no unrestricted interactive shell |
 
@@ -57,14 +59,14 @@
 | Feature | Status |
 |---|---|
 | Passive DNS and host resolution | Foundation added: system-resolver observation |
-| Network/service discovery and banner/service fingerprinting | Planned safe profiles and parser integration |
+| Network/service discovery and banner/service fingerprinting | Foundation added: conservative Nmap TCP connect profile plus imported Nmap/XML inventory; deeper live service/banner parser planned |
 | Web technology fingerprinting and WAF hints | Foundation added: WAF provider hints from response headers are low-confidence only; technology fingerprint enrichment still planned |
 | Certificate extraction and TLS metadata | Foundation added: approved, verified TLS handshake |
 | Single-request HTTP metadata/header inspection | Foundation added: approved HEAD request; redirects are not followed |
 | Internal/external target classification | Foundation added: IP/local-domain heuristic; exact-origin scope remains the authorization authority |
 | Two-phase analysis: service/version matching then specialist analysis | Foundation added: structured service inventory then opt-in NVD candidate correlation; specialist AI deep dives still planned |
 | CVE matching and NVD lookup/search | Foundation added: NVD CVE 2.0 client |
-| DNS, OSINT, and email-security checks | Planned |
+| DNS, OSINT, and email-security checks | Foundation added: DNS A/MX/NS/TXT-SPF/DMARC/CAA profiles; broader OSINT and email posture research planned |
 | Web checks: headers, CORS, forms, auth configuration, CMS hints | Existing passive checks plus planned expansion |
 | API checks: OpenAPI, CORS, JWT, GraphQL, OAuth configuration | Planned |
 | Business-logic, SSTI, and request-smuggling analysis | Adapted: safe review/checklists first; no uncontrolled payload loops |
@@ -79,7 +81,7 @@
 | Post-assessment enumeration | Adapted: only approved, non-destructive, in-scope checks |
 | Session-wide credential context | Adapted: opaque references only; VibeSec will not store passwords, cookies, API keys, or session tokens in assessment records |
 | Authenticated re-analysis | Planned through user-selected browser/session references, with renewed approval and exact scope checks |
-| AI-proposed commands with live output | Foundation added: fixed reviewed profiles, bounded output, and explicit approval; UI integration planned |
+| AI-proposed commands with live output | Foundation added: fixed reviewed profiles, bounded output, explicit approval, and desktop/Web controls; model-generated plan-to-profile mapping and stepwise review still planned |
 | Allow Once / Always Allow / Deny | Foundation added: exact-profile approval store; user approval and scope checks remain enforced every run |
 | Two-tier command validation | Adapted: static profile/argument policy plus backend scope and approval validation; no LLM approval override |
 
@@ -90,15 +92,15 @@ The tool manager must detect availability, show purpose/version, test connectivi
 | Tool family | Status |
 |---|---|
 | Nmap | Inventory present; one conservative TCP connect profile in foundation |
-| dig / host | Inventory present; fixed A/MX dig profiles in foundation |
-| curl / wget | Planned fixed read-only HTTP profiles |
+| dig / host | Foundation added: fixed A/MX/NS/TXT-SPF/DMARC/CAA dig profiles; host remains inventory-only |
+| curl / wget | Foundation added: bounded curl HTTP HEAD profile with redirects disabled; wget remains inventory-only |
 | OpenSSL / testssl.sh | OpenSSL certificate inspection foundation; testssl integration planned |
-| WhatWeb | Inventory present; safe fingerprint profile planned |
-| Nuclei | Inventory present; reviewed template selection and per-run approval planned |
+| WhatWeb | Foundation added: level-1 fingerprint profile, single worker, bounded timeouts, no redirects |
+| Nuclei | Foundation added: misconfig/SSL template tags only, info/low/medium severities, 2 requests/sec, one worker, 5-second timeout, zero retries, explicit approval |
 | Nikto | Inventory present; higher-noise profile requires separate review |
 | SearchSploit | Inventory present; bounded local reference-search profile in foundation |
 | SMBClient / Enum4Linux | Inventory present; scoped read-only inventory profiles planned |
-| FFUF / Gobuster / DIRB | Inventory present; controlled path-enumeration profiles planned |
+| FFUF / Gobuster / DIRB | Foundation added: FFUF/Gobuster use a built-in 12-path list, one worker, 2 requests/sec; DIRB remains inventory-only |
 | SNMP tools | Inventory present; community-string handling must never store secrets |
 | SQLMap | Inventory present; not enabled in the initial safe runner |
 | Hydra / Medusa | Inventory present; credential-attack workflows are not enabled |
@@ -111,7 +113,8 @@ The tool manager must detect availability, show purpose/version, test connectivi
 |---|---|
 | HTML, Markdown, JSON, CSV, and PDF reporting | Foundation added: guided Markdown/HTML/JSON/CSV/PDF report builder; desktop editor integration planned |
 | CVSS severity and business-risk prioritization | Foundation added: CVSS/severity plus confidence triage score; business-context weighting remains planned |
-| AI executive summary | Foundation added: explicit user-triggered summary through existing configured AI bridge; output is a draft requiring review |\n| AI evidence examination, suggested verification commands/tools, and remediation recommendations | Planned; the bounded agent and approval engine are foundation dependencies |
+| AI executive summary | Foundation added: explicit user-triggered summary through existing configured AI bridge; output is a draft requiring review |
+| AI evidence examination, suggested verification commands/tools, and remediation recommendations | Planned; the bounded agent and approval engine are foundation dependencies |
 | Guided report sections and templates | Planned |
 | Editable report builder | Planned |
 | Custom summary graphics and charts | Planned |
