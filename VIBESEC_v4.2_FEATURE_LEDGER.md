@@ -1,0 +1,144 @@
+# VibeSec AI Studio 4.2 — Combined Feature Ledger
+
+**Development branch:** `v4.2-dev`  
+**Base:** `v4.1-dev` at commit `76312fc`  
+**Purpose:** combine the documented LLMtary and PenPeeper capabilities with every existing VibeSec workspace. This ledger is the coverage checklist; items are not described as complete until their status is changed after implementation and tests.
+
+## Status key
+
+- **Existing:** already present in the 4.1 codebase.
+- **Foundation added:** implemented in the initial 4.2 service layer, not yet fully exposed in both UIs.
+- **Planned:** must still be implemented and tested.
+- **Adapted:** preserved as a feature goal but redesigned to keep authorized, non-destructive operation safe.
+
+## A. Preserve all existing VibeSec functionality
+
+| Feature | Status |
+|---|---|
+| AI Chat, local AI bridge, provider configuration, and AI Council | Existing |
+| Browser Lab with isolated Playwright profile, tabs, events, screenshots, and page inspection | Existing |
+| Exact-origin Scope Manager and explicit authorization confirmation | Existing |
+| Read-only active-page security assessment | Existing |
+| Scoped browser mouse and keyboard operator with per-action approval | Existing |
+| Local Python and JavaScript/TypeScript source audit | Existing |
+| JavaScript Lab and snippet storage | Existing |
+| Automation Center with pause, resume, stop, and workflow history | Existing |
+| Projects, Findings, and Reports workspaces | Existing |
+| Tools & Playbooks and installed-tool inventory | Existing |
+| Terminal & Workspace and existing desktop launcher | Existing |
+| Chrome Companion with explicit tab attachment | Existing |
+| Existing v3.2/v3.3 data, configuration, and provider-key locations | Preserve; no destructive migration |
+
+## B. PenPeeper-inspired engagement lifecycle and asset inventory
+
+| Feature | Status |
+|---|---|
+| Gather → Search → Findings → Report engagement workflow | Planned integration with existing workspaces |
+| Multi-engagement / multi-project management | Foundation added: separate local SQLite engagement store |
+| Asset discovery and asset inventory | Foundation added: typed assets and metadata |
+| Device/asset icons and labels | Foundation added |
+| Non-device findings and assets | Foundation added |
+| Finding severity, confidence, status, CVSS, and CVE link | Foundation added |
+| Incomplete, in-progress, verified, false-positive, and resolved states | Foundation added |
+| Tags and advanced finding search/filter | Foundation added |
+| Move assets between engagements | Foundation added |
+| Manual finding-to-CVE association | Foundation added |
+| Engagement notes, scan notes, screenshots, and evidence attachments | Planned; note metadata model is present |
+| Import third-party scan results | Foundation added: Nmap XML, normalized JSON, and CSV |
+| View original/raw scan output | Planned UI integration; bounded scan summaries are stored |
+| Avoid accidentally rerunning the same scan | Foundation added: per-asset/tool/profile cooldown fingerprint |
+| Multiple scan profiles and concurrent scan configuration | Planned; execution concurrency and UI controls remain |
+| Tool connectivity checks and tool-version display | Planned UI integration; tool-presence inventory exists in the service layer |
+| Ten themes / appearance presets | Planned; existing VibeSec appearance settings must be preserved |
+| Telnet client | Adapted: bounded, read-only connection/banner inspection first; no unrestricted interactive shell |
+
+## C. LLMtary-inspired recon, analysis, and validation
+
+| Feature | Status |
+|---|---|
+| Passive DNS and host resolution | Foundation added: system-resolver observation |
+| Network/service discovery and banner/service fingerprinting | Planned safe profiles and parser integration |
+| Web technology fingerprinting and WAF hints | Planned, with evidence confidence labels |
+| Certificate extraction and TLS metadata | Foundation added: approved, verified TLS handshake |
+| Single-request HTTP metadata/header inspection | Foundation added: approved HEAD request; redirects are not followed |
+| Internal/external target classification | Planned; exact-origin scope remains the source of authorization |
+| Two-phase analysis: service/version matching then specialist analysis | Planned |
+| CVE matching and NVD lookup/search | Foundation added: NVD CVE 2.0 client |
+| DNS, OSINT, and email-security checks | Planned |
+| Web checks: headers, CORS, forms, auth configuration, CMS hints | Existing passive checks plus planned expansion |
+| API checks: OpenAPI, CORS, JWT, GraphQL, OAuth configuration | Planned |
+| Business-logic, SSTI, and request-smuggling analysis | Adapted: safe review/checklists first; no uncontrolled payload loops |
+| Active Directory and Windows service review | Planned, strictly scoped |
+| TLS and operating-system configuration deep-dives | Planned |
+| Product/technology deep-dive research | Planned |
+| Findings deduplication and semantic approach exhaustion | Foundation added: deterministic action fingerprints; semantic dedup is planned |
+| Rate-limit detection and stop/cooldown handling | Foundation added: bounded per-target action budget and timeout stop |
+| RECON → ANALYSIS → VERIFICATION → EXPLOITATION → CONFIRMATION agent phases | Foundation added: bounded state controller |
+| Confirmed-artifact context passed to subsequent checks | Foundation added: bounded evidence context |
+| Attack-chain linking and reporting | Foundation added: action-chain IDs; UI/report presentation planned |
+| Post-assessment enumeration | Adapted: only approved, non-destructive, in-scope checks |
+| Session-wide credential context | Adapted: opaque references only; VibeSec will not store passwords, cookies, API keys, or session tokens in assessment records |
+| Authenticated re-analysis | Planned through user-selected browser/session references, with renewed approval and exact scope checks |
+| AI-proposed commands with live output | Foundation added: fixed reviewed profiles, bounded output, and explicit approval; UI integration planned |
+| Allow Once / Always Allow / Deny | Foundation added: exact-profile approval store; user approval and scope checks remain enforced every run |
+| Two-tier command validation | Adapted: static profile/argument policy plus backend scope and approval validation; no LLM approval override |
+
+## D. Tool inventory and integrations
+
+The tool manager must detect availability, show purpose/version, test connectivity, explain missing tools, and offer approved installation guidance. Tool detection is not permission to run a tool.
+
+| Tool family | Status |
+|---|---|
+| Nmap | Inventory present; one conservative TCP connect profile in foundation |
+| dig / host | Inventory present; fixed A/MX dig profiles in foundation |
+| curl / wget | Planned fixed read-only HTTP profiles |
+| OpenSSL / testssl.sh | OpenSSL certificate inspection foundation; testssl integration planned |
+| WhatWeb | Inventory present; safe fingerprint profile planned |
+| Nuclei | Inventory present; reviewed template selection and per-run approval planned |
+| Nikto | Inventory present; higher-noise profile requires separate review |
+| SearchSploit | Inventory present; bounded local reference-search profile in foundation |
+| SMBClient / Enum4Linux | Inventory present; scoped read-only inventory profiles planned |
+| FFUF / Gobuster / DIRB | Inventory present; controlled path-enumeration profiles planned |
+| SNMP tools | Inventory present; community-string handling must never store secrets |
+| SQLMap | Inventory present; not enabled in the initial safe runner |
+| Hydra / Medusa | Inventory present; credential-attack workflows are not enabled |
+| Metasploit | Inventory present; arbitrary exploit execution is not enabled |
+| Telnet | Inventory present; read-only connectivity inspection is the initial adaptation |
+
+## E. Reports, exports, and project portability
+
+| Feature | Status |
+|---|---|
+| HTML, Markdown, JSON, CSV, and PDF reporting | Existing HTML/Markdown/JSON; CSV/PDF planned |
+| CVSS severity and business-risk prioritization | Foundation data model includes CVSS; scoring/risk presentation planned |
+| AI executive summary | Planned using existing configured AI provider; output must be reviewed |
+| Guided report sections and templates | Planned |
+| Editable report builder | Planned |
+| Custom summary graphics and charts | Planned |
+| Encrypted project export/import | Planned: versioned authenticated encryption with passphrase-based key derivation |
+| PenPeeper-compatible `.penex` import/export | Planned only if format/license/compatibility permits; no claim of file-format compatibility yet |
+| Evidence redaction and reproducible bundles | Planned |
+| Before/after retest comparison | Planned |
+
+## F. AI provider support and product quality
+
+| Feature | Status |
+|---|---|
+| Existing VibeSec provider settings and local AI bridge | Existing |
+| Ollama / LM Studio / OpenAI / Anthropic / Gemini / OpenRouter / custom endpoints | Planned provider coverage review; reuse the existing provider bridge where supported |
+| AI service/version/CVE reasoning and technology-specific analysis | Planned |
+| AI recommendations with confidence/evidence separation | Planned |
+| Prompt injection resistance for imported scan output and web content | Planned |
+| Desktop and Web Studio parity | Planned |
+| Chromebook/Linux installation, recovery, backup/restore, and regression tests | Existing foundation; 4.2 validation planned |
+
+## G. License and attribution policy
+
+- VibeSec retains its existing GPL-3.0-only project license.
+- LLMtary is MIT-licensed. Its source may be reused only with the required copyright and license notices preserved. The initial 4.2 service layer is written for VibeSec's Python/PySide6 architecture; no LLMtary source file is copied in this foundation commit.
+- PenPeeper's repository license includes a Commons Clause restriction. Credit alone does not remove that restriction. The initial 4.2 work independently implements compatible concepts and does not copy PenPeeper source. Any later source-code reuse requires separate license review or written permission from its author.
+- See `THIRD_PARTY_NOTICES.md`.
+
+## Delivery rule
+
+This is the full tracked scope, not a claim that all features are already implemented. Every row must be implemented, tested, or explicitly marked adapted/deferred with a reason before a 4.2 release candidate is declared. Existing v4.1 functionality and user data must remain intact.

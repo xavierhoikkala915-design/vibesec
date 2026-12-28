@@ -1,0 +1,139 @@
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from vibesec_v33.v42.agent_loop import AgentAction, AssessmentAgentLoop
+from vibesec_v33.v42.command_engine import (
+    ApprovalStore,
+    CommandExecutor,
+    CommandPolicyError,
+    normalize_target,
+    redact_output,
+)
+from vibesec_v33.v42.engagement_store import EngagementStore
+
+
+class FakeResult:
+    def to_dict(self):
+        return {"status": "completed", "output": "port 443 open", "exit_code": 0}
+
+
+class FakeExecutor:
+    def __init__(self):
+        self.calls = []
+
+    def execute(self, profile, target, **kwargs):
+        self.calls.append((profile, target, kwargs))
+        return FakeResult()
+
+
+class VibeSec42FoundationTests(unittest.TestCase):
+    def test_normalize_target_creates_exact_origin(self):
+        self.assertEqual(normalize_target("HTTPS://Example.COM/")[1], "https://example.com")
+        self.assertEqual(normalize_target("127.0.0.1:8443")[1], "https://127.0.0.1:8443")
+
+    def test_normalize_target_rejects_paths_and_credentials(self):
+        with self.assertRaises(CommandPolicyError):
+            normalize_target("https://example.test/private")
+        with self.assertRaises(CommandPolicyError):
+            normalize_target("https://user:pass@example.test")
+
+    def test_runner_has_no_arbitrary_shell_profile(self):
+        runner = CommandExecutor(ApprovalStore(Path(tempfile.gettempdir()) / "v42-unused-approvals.json"))
+        with self.assertRaises(CommandPolicyError):
+            runner._build_argv("arbitrary-shell", "https://example.test")
+
+    def test_active_profile_requires_exact_scope_and_explicit_approval(self):
+        runner = CommandExecutor(ApprovalStore(Path(tempfile.mkdtemp()) / "approvals.json"))
+        with self.assertRaises(CommandPolicyError):
+            runner.execute("dns-a", "https://example.test", approval="allow_once", scope_check=lambda origin: False)
+        with self.assertRaises(CommandPolicyError):
+            runner.execute("dns-a", "https://example.test", approval=None, scope_check=lambda origin: True)
+
+    def test_always_allow_is_profile_specific_and_persistent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "approvals.json"
+            first = ApprovalStore(path)
+            first.allow_always("dns-a")
+            second = ApprovalStore(path)
+            self.assertTrue(second.is_always_allowed("dns-a"))
+            self.assertFalse(second.is_always_allowed("nmap-connect-top20"))
+            with self.assertRaises(CommandPolicyError):
+                first.allow_always("arbitrary-shell")
+
+    def test_output_redacts_common_secrets(self):
+        value = redact_output("Authorization: Bearer abc123\npassword=secret")
+        self.assertIn("[REDACTED]", value)
+        self.assertNotIn("abc123", value)
+        self.assertNotIn("secret", value)
+
+    def test_engagement_assets_findings_tags_and_move(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = EngagementStore(Path(tmp) / "engagements.db")
+            first = store.create_engagement("Client A")
+            second = store.create_engagement("Client B")
+            asset = store.add_asset(first["id"], "https://lab.example", "web_app", "Lab")
+            finding = store.add_finding({
+                "engagement_id": first["id"],
+                "asset_id": asset["id"],
+                "title": "Missing security header",
+                "severity": "low",
+                "tags": ["headers", "web"],
+            })
+            rows = store.search_findings(first["id"], query="header", tag="web")
+            self.assertEqual([row["id"] for row in rows], [finding["id"]])
+            self.assertTrue(store.move_asset(asset["id"], second["id"]))
+            self.assertEqual(store.list_assets(second["id"])[0]["id"], asset["id"])
+
+    def test_scan_rerun_prevention_and_completion(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = EngagementStore(Path(tmp) / "engagements.db")
+            engagement = store.create_engagement("Lab")
+            asset = store.add_asset(engagement["id"], "192.0.2.10")
+            first = store.begin_scan(engagement["id"], asset["id"], "nmap", "top20", cooldown_seconds=900)
+            second = store.begin_scan(engagement["id"], asset["id"], "nmap", "top20", cooldown_seconds=900)
+            self.assertTrue(first["started"])
+            self.assertFalse(second["started"])
+            self.assertTrue(store.finish_scan(first["id"], "completed", "one open port"))
+
+    def test_nmap_xml_scan_import_is_bounded_and_structured(self):
+        xml = """<?xml version="1.0"?>
+<nmaprun>
+ <host><status state="up"/><address addr="192.0.2.20" addrtype="ipv4"/>
+ <hostnames><hostname name="lab.example" type="PTR"/></hostnames>
+ <ports><port protocol="tcp" portid="443"><state state="open"/><service name="https" product="server"/></port></ports>
+ </host>
+</nmaprun>"""
+        with tempfile.TemporaryDirectory() as tmp:
+            store = EngagementStore(Path(tmp) / "engagements.db")
+            engagement = store.create_engagement("Imported lab")
+            result = store.import_external_scan(engagement["id"], "nmap_xml", xml)
+            self.assertEqual(result["imported_assets"], 1)
+            self.assertEqual(result["assets"][0]["metadata"]["ports"][0]["port"], 443)
+
+    def test_agent_loop_deduplicates_and_gates_exploitation_phase(self):
+        fake = FakeExecutor()
+        loop = AssessmentAgentLoop(fake, max_iterations=4)
+        actions = [
+            AgentAction("RECON", "https://lab.example", "dns-a", "Resolve A record", "Collect baseline."),
+            AgentAction("RECON", "https://lab.example", "dns-a", "Resolve A record", "Duplicate proposal."),
+            AgentAction("EXPLOITATION", "https://lab.example", "nmap-connect-top20", "Run unbounded exploit", "Unsafe."),
+            AgentAction("CONFIRMATION", "https://lab.example", "dns-a", "Confirm resolution", "Recheck evidence."),
+        ]
+        result = loop.run(
+            actions,
+            approval_callback=lambda action: "allow_once",
+            scope_check=lambda origin: True,
+        )
+        self.assertEqual(result["iterations"], 2)
+        self.assertEqual(len(fake.calls), 2)
+        self.assertEqual(result["results"][1]["status"], "skipped_duplicate")
+        self.assertEqual(result["results"][2]["status"], "rejected")
+
+
+if __name__ == "__main__":
+    unittest.main()
