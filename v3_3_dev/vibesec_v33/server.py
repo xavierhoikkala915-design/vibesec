@@ -29,6 +29,7 @@ from .v42.engagement_store import EngagementStore
 from .v42.nvd import NVDClient
 from .v42.project_bundle import decrypt_project_bundle, encrypt_project_bundle
 from .v42.reporting import export_report
+from .v42.recommendations import build_finding_guidance_prompt
 from .v42.llm_concurrency import LLMRequestLimiter
 
 
@@ -134,7 +135,7 @@ class V33Handler(BaseHTTPRequestHandler):
         supplied = self.headers.get("X-VibeSec-Token", "")
         return bool(supplied) and hmac.compare_digest(supplied, LOCAL_TOKEN)
 
-    def _headers(self, status: int = 200, content_type: str = "application/json; charset=utf-8", length: int | None = None):
+    def _headers(self, status: int = 200, content_type: str = "application/json; charset=utf-8", length: int | None = None, extra_headers: dict[str, str] | None = None):
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("X-Content-Type-Options", "nosniff")
@@ -147,6 +148,8 @@ class V33Handler(BaseHTTPRequestHandler):
             self.send_header("Vary", "Origin")
         if length is not None:
             self.send_header("Content-Length", str(length))
+        for header_name, header_value in (extra_headers or {}).items():
+            self.send_header(header_name, header_value)
         self.end_headers()
 
     def _json(self, value: dict, status: int = 200):
@@ -299,6 +302,35 @@ class V33Handler(BaseHTTPRequestHandler):
                 if not engagement_id:
                     return self._error("engagement_id is required.")
                 return self._json({"notes": ENGAGEMENTS.list_notes(engagement_id)})
+            if path == "/api/v42/evidence":
+                query = parse_qs(parsed.query)
+                engagement_id = query.get("engagement_id", [""])[0]
+                if not engagement_id:
+                    return self._error("engagement_id is required.")
+                return self._json({"attachments": ENGAGEMENTS.list_evidence_attachments(
+                    engagement_id,
+                    asset_id=query.get("asset_id", [""])[0] or None,
+                    finding_id=query.get("finding_id", [""])[0] or None,
+                )})
+            if path == "/api/v42/evidence/download":
+                query = parse_qs(parsed.query)
+                engagement_id = query.get("engagement_id", [""])[0]
+                attachment_id = query.get("id", [""])[0]
+                if not engagement_id or not attachment_id:
+                    return self._error("engagement_id and attachment id are required.")
+                result = ENGAGEMENTS.read_evidence_attachment(engagement_id, attachment_id)
+                if result is None:
+                    return self._error("Evidence attachment was not found.", 404)
+                metadata, raw = result
+                filename = re.sub(r"[^A-Za-z0-9._-]", "_", metadata["filename"])[:160] or "evidence.bin"
+                self._headers(
+                    200,
+                    "application/octet-stream",
+                    len(raw),
+                    {"Content-Disposition": f'attachment; filename="{filename}"'},
+                )
+                self.wfile.write(raw)
+                return
             if path == "/api/v42/tool-inventory":
                 return self._json({"tools": COMMAND_EXECUTOR.inventory()})
             if path == "/api/v42/report/download":
@@ -359,7 +391,12 @@ class V33Handler(BaseHTTPRequestHandler):
             return self._error("Missing or invalid VibeSec local pairing token.", 403)
         path = urlparse(self.path).path
         try:
-            data = self._body(max_bytes=16 * 1024 * 1024 if path == "/api/v42/project/import" else MAX_BODY_BYTES)
+            body_limit = (
+                16 * 1024 * 1024 if path == "/api/v42/project/import"
+                else 8 * 1024 * 1024 if path == "/api/v42/evidence/add"
+                else MAX_BODY_BYTES
+            )
+            data = self._body(max_bytes=body_limit)
             if path == "/api/v42/engagements/create":
                 row = ENGAGEMENTS.create_engagement(
                     str(data.get("name", "")),
@@ -416,6 +453,32 @@ class V33Handler(BaseHTTPRequestHandler):
                     data.get("metadata") if isinstance(data.get("metadata"), dict) else {},
                 )
                 return self._json({"note": note})
+            if path == "/api/v42/evidence/add":
+                import base64
+                encoded = str(data.get("data_b64", ""))
+                if len(encoded) > 7 * 1024 * 1024:
+                    return self._error("Evidence attachment exceeds the upload limit.", 413)
+                try:
+                    raw = base64.b64decode(encoded, validate=True)
+                except (ValueError, TypeError) as exc:
+                    return self._error("Evidence data must be valid Base64.") 
+                attachment = ENGAGEMENTS.add_evidence_attachment(
+                    str(data.get("engagement_id", "")),
+                    str(data.get("filename", "")),
+                    raw,
+                    asset_id=str(data.get("asset_id", "")) or None,
+                    finding_id=str(data.get("finding_id", "")) or None,
+                    media_type=str(data.get("media_type", "")) or None,
+                    description=str(data.get("description", "")),
+                )
+                EVENTS("evidence", "Added an evidence attachment to a VibeSec 4.2 engagement.", filename=attachment["filename"])
+                return self._json({"attachment": attachment})
+            if path == "/api/v42/evidence/delete":
+                deleted = ENGAGEMENTS.delete_evidence_attachment(
+                    str(data.get("engagement_id", "")),
+                    str(data.get("attachment_id", "")),
+                )
+                return self._json({"deleted": deleted})
             if path == "/api/v42/scans/import":
                 imported = ENGAGEMENTS.import_external_scan(
                     str(data.get("engagement_id", "")),
@@ -627,6 +690,46 @@ class V33Handler(BaseHTTPRequestHandler):
                         action["status"] = "blocked"
                         action["error"] = str(exc)[:1000]
                     return self._error("Approved plan step was blocked: " + str(exc), 403)
+            if path == "/api/v42/findings/ai-guidance":
+                if data.get("share_confirmed") is not True:
+                    return self._error("Confirm sharing this finding with the configured AI provider.", 403)
+                engagement_id = str(data.get("engagement_id", ""))
+                finding_id = str(data.get("finding_id", ""))
+                if not engagement_id or not finding_id:
+                    return self._error("engagement_id and finding_id are required.")
+                if not any(row["id"] == engagement_id for row in ENGAGEMENTS.list_engagements()):
+                    return self._error("Engagement does not exist.")
+                findings = ENGAGEMENTS.search_findings(engagement_id=engagement_id, limit=500)
+                finding = next((row for row in findings if str(row.get("id")) == finding_id), None)
+                if finding is None:
+                    return self._error("Finding was not found in the selected engagement.", 404)
+                asset = None
+                asset_id = str(finding.get("asset_id") or "")
+                if asset_id:
+                    asset = next(
+                        (row for row in ENGAGEMENTS.list_assets(engagement_id) if str(row.get("id")) == asset_id),
+                        None,
+                    )
+                prompt = build_finding_guidance_prompt(finding, asset)
+                reply = _call_v32_chat({
+                    "prompt": prompt,
+                    "history": [],
+                    "provider": str(data.get("provider", "auto"))[:40],
+                    "persona": "pentest",
+                    "target": "",
+                    "screen": False,
+                })
+                guidance = str(reply.get("reply", ""))[:12000]
+                if not guidance.strip():
+                    return self._error("The configured AI provider returned empty finding guidance.", 502)
+                EVENTS("finding_guidance", "Drafted AI review guidance for one finding.", finding_id=finding_id)
+                return self._json({
+                    "finding_id": finding_id,
+                    "guidance": guidance,
+                    "provider": reply.get("provider", "v3.2 AI backend"),
+                    "requires_human_review": True,
+                    "execution_performed": False,
+                })
             if path == "/api/v42/analysis/ai-summary":
                 engagement_id = str(data.get("engagement_id", ""))
                 if not engagement_id:
@@ -679,6 +782,7 @@ class V33Handler(BaseHTTPRequestHandler):
                     "findings": ENGAGEMENTS.search_findings(engagement_id=engagement_id, limit=500),
                     "scans": ENGAGEMENTS.list_scans(engagement_id),
                     "notes": ENGAGEMENTS.list_notes(engagement_id),
+                    "evidence_attachments": ENGAGEMENTS.export_evidence_attachments(engagement_id),
                 }
                 encrypted = encrypt_project_bundle(payload, str(data.get("passphrase", "")))
                 filename = "vibesec-project-" + engagement_id[:12] + ".v42"
@@ -745,14 +849,24 @@ class V33Handler(BaseHTTPRequestHandler):
                         ENGAGEMENTS.finish_scan(scan["id"], status, str(item.get("output_summary", ""))[:4000])
                         imported_scans += 1
                 imported_findings = 0
+                finding_map = {}
                 for item in payload.get("findings", [])[:5000]:
                     if not isinstance(item, dict):
                         continue
                     copy = dict(item)
                     copy["engagement_id"] = created["id"]
                     copy["asset_id"] = asset_map.get(str(item.get("asset_id", "")))
-                    ENGAGEMENTS.add_finding(copy)
+                    new_finding = ENGAGEMENTS.add_finding(copy)
+                    old_finding_id = str(item.get("id") or "")
+                    if old_finding_id:
+                        finding_map[old_finding_id] = new_finding["id"]
                     imported_findings += 1
+                imported_evidence = ENGAGEMENTS.import_evidence_attachments(
+                    created["id"],
+                    payload.get("evidence_attachments", []),
+                    asset_id_map=asset_map,
+                    finding_id_map=finding_map,
+                )
                 EVENTS("engagement", "Imported an encrypted VibeSec 4.2 project bundle.", engagement=created["name"])
                 return self._json({
                     "engagement": created,
@@ -760,6 +874,7 @@ class V33Handler(BaseHTTPRequestHandler):
                     "findings_imported": imported_findings,
                     "notes_imported": imported_notes,
                     "scans_imported": imported_scans,
+                    "evidence_attachments_imported": imported_evidence,
                 })
             if path == "/api/v42/report/export":
                 engagement_id = str(data.get("engagement_id", ""))
@@ -774,6 +889,7 @@ class V33Handler(BaseHTTPRequestHandler):
                     executive_summary=str(data.get("executive_summary", "")),
                     sections=data.get("sections") if isinstance(data.get("sections"), dict) else {},
                     include_unverified=data.get("include_unverified") is True,
+                    evidence_attachments=ENGAGEMENTS.list_evidence_attachments(engagement_id, limit=500),
                 )
                 EVENTS("report", "Exported a VibeSec 4.2 guided report.", path=report["path"], count=report["count"])
                 return self._json(report)

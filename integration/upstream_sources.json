@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "staging_branch": "v4.2-integration-staging",
+  "protected_branch": "v4.2-dev",
+  "upstream": [
+    {
+      "name": "LLMtary",
+      "repository": "chetstriker/LLMtary",
+      "ref": "92fa022a11b32d418d80a99bc29801cb5f9e48af",
+      "license": "MIT",
+      "language": "Dart",
+      "test_command": "flutter test"
+    },
+    {
+      "name": "PenPeeper",
+      "repository": "chetstriker/PenPeeper",
+      "ref": "e0c5712bf832b48d32ce7728876680148940e3f6",
+      "license": "Apache-2.0 WITH Commons-Clause",
+      "language": "Dart",
+      "test_command": "flutter test",
+      "source_reuse_status": "blocked_pending_license_review_or_written_permission"
+    }
+  ],
+  "promotion_policy": "Do not merge to v4.2-dev until upstream validation, VibeSec tests, integration tests, and license review pass."
+}

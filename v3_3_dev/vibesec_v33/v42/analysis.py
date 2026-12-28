@@ -5,7 +5,7 @@ import ipaddress
 import re
 from urllib.parse import urlsplit
 
-from .llmtary_adaptations import calculate_cvss31, classify_device
+from .llmtary_adaptations import calculate_cvss31, classify_device, device_evidence_indicators, device_review_focus
 
 
 SERVICE_PORTS = {
@@ -143,6 +143,8 @@ def fingerprint_assets(assets: list[dict]) -> dict:
             "address": asset.get("address", ""),
             "asset_type": asset.get("asset_type", ""),
             "device_classification": classify_device(asset),
+            "device_evidence": device_evidence_indicators(asset),
+            "device_review_focus": device_review_focus(asset),
             "target_classification": classify_target(str(asset.get("address", ""))),
             "services": services,
             "hostnames": metadata.get("hostnames", [])[:50] if isinstance(metadata.get("hostnames", []), list) else [],

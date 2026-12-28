@@ -2,7 +2,7 @@ name: VibeSec Development Checks
 
 on:
   push:
-    branches: [v3.4-desktop-dev, v4.0-dev, v4.1-dev, v4.2-dev]
+    branches: [v3.4-desktop-dev, v4.0-dev, v4.1-dev, v4.2-dev, v4.2-integration-staging]
     paths:
       - "v3_3_dev/**"
       - "VIBESEC_v3.4_*.md"
@@ -10,9 +10,11 @@ on:
       - "VIBESEC_v4.1_*.md"
       - "VIBESEC_v4.2_*.md"
       - "THIRD_PARTY_NOTICES.md"
+      - "VIBESEC_v4.2_STAGING_PLAN.md"
+      - "integration/**"
       - ".github/workflows/v34-desktop-ci.yml"
   pull_request:
-    branches: [v3.4-desktop-dev, v4.0-dev, v4.1-dev, v4.2-dev]
+    branches: [v3.4-desktop-dev, v4.0-dev, v4.1-dev, v4.2-dev, v4.2-integration-staging]
     paths:
       - "v3_3_dev/**"
       - "VIBESEC_v3.4_*.md"
@@ -20,6 +22,8 @@ on:
       - "VIBESEC_v4.1_*.md"
       - "VIBESEC_v4.2_*.md"
       - "THIRD_PARTY_NOTICES.md"
+      - "VIBESEC_v4.2_STAGING_PLAN.md"
+      - "integration/**"
       - ".github/workflows/v34-desktop-ci.yml"
 
 jobs:
@@ -95,3 +99,59 @@ jobs:
           bash -n v3_3_dev/desktop/v4/uninstall-v4.sh
           bash -n v3_3_dev/desktop/v4/install-v41.sh
           bash -n v3_3_dev/desktop/v4/uninstall-v41.sh
+
+  upstream-project-tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: LLMtary
+            repository: chetstriker/LLMtary
+            ref: 92fa022a11b32d418d80a99bc29801cb5f9e48af
+            directory: upstream/LLMtary
+          - name: PenPeeper
+            repository: chetstriker/PenPeeper
+            ref: e0c5712bf832b48d32ce7728876680148940e3f6
+            directory: upstream/PenPeeper
+    steps:
+      - name: Check out upstream source
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ matrix.repository }}
+          ref: ${{ matrix.ref }}
+          path: ${{ matrix.directory }}
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Normalize stale LLMtary test package imports (temporary CI checkout only)
+        if: matrix.name == 'LLMtary'
+        working-directory: ${{ matrix.directory }}
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+
+          for test_file in Path("test").rglob("*.dart"):
+              source = test_file.read_text(encoding="utf-8")
+              test_file.write_text(
+                  source.replace("package:penexecuter/", "package:llmtary/"),
+                  encoding="utf-8",
+              )
+          PY
+      - name: Pin PenPeeper Flutter Quill compatibility fix (temporary CI checkout only)
+        if: matrix.name == 'PenPeeper'
+        working-directory: ${{ matrix.directory }}
+        run: |
+          cat > pubspec_overrides.yaml <<'YAML'
+          dependency_overrides:
+            flutter_quill: 11.5.1
+          YAML
+          flutter pub get
+      - name: Resolve upstream dependencies
+        working-directory: ${{ matrix.directory }}
+        run: flutter pub get
+      - name: Run upstream test suite
+        working-directory: ${{ matrix.directory }}
+        run: flutter test

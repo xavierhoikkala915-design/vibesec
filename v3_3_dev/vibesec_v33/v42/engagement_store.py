@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+import base64
 import csv
 import hashlib
 import io
 import json
+import os
 import re
 import sqlite3
+import tempfile
 import time
 import uuid
 import xml.etree.ElementTree as ET
@@ -107,6 +110,28 @@ class EngagementStore:
                 );
                 CREATE INDEX IF NOT EXISTS idx_v42_scan_dedup
                     ON scan_runs(engagement_id, asset_id, tool, profile, started_at);
+                CREATE TABLE IF NOT EXISTS evidence_attachments (
+                    id TEXT PRIMARY KEY,
+                    engagement_id TEXT NOT NULL,
+                    asset_id TEXT,
+                    finding_id TEXT,
+                    filename TEXT NOT NULL,
+                    media_type TEXT NOT NULL,
+                    size_bytes INTEGER NOT NULL,
+                    sha256 TEXT NOT NULL,
+                    storage_name TEXT NOT NULL,
+                    description TEXT NOT NULL DEFAULT '',
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY(engagement_id) REFERENCES engagements(id),
+                    FOREIGN KEY(asset_id) REFERENCES assets(id),
+                    FOREIGN KEY(finding_id) REFERENCES findings(id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_v42_evidence_engagement
+                    ON evidence_attachments(engagement_id, created_at);
+                CREATE INDEX IF NOT EXISTS idx_v42_evidence_asset
+                    ON evidence_attachments(asset_id);
+                CREATE INDEX IF NOT EXISTS idx_v42_evidence_finding
+                    ON evidence_attachments(finding_id);
             """)
 
     @contextmanager
@@ -220,7 +245,7 @@ class EngagementStore:
             if cursor.rowcount:
                 # Keep all asset-linked records together when an asset moves
                 # between engagements, matching PenPeeper's device reassignment.
-                for table in ("findings", "notes", "scan_runs"):
+                for table in ("findings", "notes", "scan_runs", "evidence_attachments"):
                     conn.execute(
                         f"UPDATE {table} SET engagement_id=? WHERE asset_id=?",
                         (str(destination_engagement_id), str(asset_id)),
@@ -462,6 +487,267 @@ class EngagementStore:
                 result.append(item)
             return result
 
+    def _evidence_directory(self) -> Path:
+        return self.path.parent / (self.path.name + ".evidence")
+
+    def _evidence_path(self, storage_name: str) -> Path:
+        name = str(storage_name or "")
+        if not re.fullmatch(r"[a-f0-9]{32}\.(?:png|jpg|jpeg|webp|txt|log|json|csv|pdf)", name):
+            raise ValueError("Evidence storage identifier is invalid.")
+        root = self._evidence_directory().resolve()
+        candidate = (root / name).resolve()
+        if candidate.parent != root:
+            raise ValueError("Evidence path is outside the evidence directory.")
+        return candidate
+
+    def add_evidence_attachment(
+        self,
+        engagement_id: str,
+        filename: str,
+        data: bytes,
+        *,
+        asset_id: str | None = None,
+        finding_id: str | None = None,
+        media_type: str | None = None,
+        description: str = "",
+    ) -> dict:
+        """Store a bounded evidence file under a generated name and link it to an engagement."""
+        allowed_types = {
+            ".png": "image/png",
+            ".jpg": "image/jpeg",
+            ".jpeg": "image/jpeg",
+            ".webp": "image/webp",
+            ".txt": "text/plain",
+            ".log": "text/plain",
+            ".json": "application/json",
+            ".csv": "text/csv",
+            ".pdf": "application/pdf",
+        }
+        if not isinstance(data, (bytes, bytearray, memoryview)):
+            raise ValueError("Evidence content must be bytes.")
+        raw = bytes(data)
+        if not raw or len(raw) > 5 * 1024 * 1024:
+            raise ValueError("Evidence attachment must be between 1 byte and 5 MB.")
+        safe_filename = str(filename or "").replace("\\", "/").split("/")[-1]
+        safe_filename = "".join(ch for ch in safe_filename if ch.isprintable() and ch not in "\x00<>:\"|?*")
+        safe_filename = safe_filename.strip().strip(".")[:160]
+        suffix = Path(safe_filename).suffix.lower()
+        if suffix not in allowed_types:
+            raise ValueError("Supported evidence files are PNG, JPEG, WebP, TXT, LOG, JSON, CSV, and PDF.")
+        expected_type = allowed_types[suffix]
+        chosen_type = str(media_type or expected_type).split(";", 1)[0].strip().lower()
+        if chosen_type != expected_type:
+            raise ValueError("Evidence media type does not match the allowed filename type.")
+        clean_description = str(description or "").strip()[:1000]
+        clean_asset_id = str(asset_id or "") or None
+        clean_finding_id = str(finding_id or "") or None
+        attachment_id = uuid.uuid4().hex
+        storage_name = attachment_id + suffix
+        storage_path = self._evidence_path(storage_name)
+        created_at = self._now()
+        row = {
+            "id": attachment_id,
+            "engagement_id": str(engagement_id),
+            "asset_id": clean_asset_id,
+            "finding_id": clean_finding_id,
+            "filename": safe_filename or ("evidence" + suffix),
+            "media_type": chosen_type,
+            "size_bytes": len(raw),
+            "sha256": hashlib.sha256(raw).hexdigest(),
+            "storage_name": storage_name,
+            "description": clean_description,
+            "created_at": created_at,
+        }
+        temp_name = None
+        try:
+            with self._connect() as conn:
+                self._require_engagement(conn, row["engagement_id"])
+                if clean_asset_id:
+                    found = conn.execute(
+                        "SELECT id FROM assets WHERE id=? AND engagement_id=?",
+                        (clean_asset_id, row["engagement_id"]),
+                    ).fetchone()
+                    if found is None:
+                        raise ValueError("Evidence asset must belong to the selected engagement.")
+                if clean_finding_id:
+                    found = conn.execute(
+                        "SELECT id,asset_id FROM findings WHERE id=? AND engagement_id=?",
+                        (clean_finding_id, row["engagement_id"]),
+                    ).fetchone()
+                    if found is None:
+                        raise ValueError("Evidence finding must belong to the selected engagement.")
+                    finding_asset_id = str(found["asset_id"] or "")
+                    if clean_asset_id and finding_asset_id and finding_asset_id != clean_asset_id:
+                        raise ValueError("Evidence asset link conflicts with the selected finding's asset.")
+                storage_path.parent.mkdir(parents=True, exist_ok=True)
+                fd, temp_name = tempfile.mkstemp(prefix=".evidence-", suffix=".tmp", dir=storage_path.parent)
+                with os.fdopen(fd, "wb") as handle:
+                    handle.write(raw)
+                os.chmod(temp_name, 0o600)
+                os.replace(temp_name, storage_path)
+                temp_name = None
+                conn.execute(
+                    """INSERT INTO evidence_attachments
+                    (id,engagement_id,asset_id,finding_id,filename,media_type,size_bytes,sha256,storage_name,description,created_at)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+                    (
+                        row["id"], row["engagement_id"], row["asset_id"], row["finding_id"],
+                        row["filename"], row["media_type"], row["size_bytes"], row["sha256"],
+                        row["storage_name"], row["description"], row["created_at"],
+                    ),
+                )
+        except Exception:
+            if temp_name:
+                try:
+                    os.unlink(temp_name)
+                except OSError:
+                    pass
+            try:
+                storage_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+            raise
+        return {key: value for key, value in row.items() if key != "storage_name"}
+
+    def list_evidence_attachments(
+        self,
+        engagement_id: str,
+        *,
+        asset_id: str | None = None,
+        finding_id: str | None = None,
+        limit: int = 200,
+    ) -> list[dict]:
+        clauses = ["engagement_id=?"]
+        args: list[Any] = [str(engagement_id)]
+        if asset_id:
+            clauses.append("asset_id=?")
+            args.append(str(asset_id))
+        if finding_id:
+            clauses.append("finding_id=?")
+            args.append(str(finding_id))
+        args.append(max(1, min(int(limit), 500)))
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT id,engagement_id,asset_id,finding_id,filename,media_type,size_bytes,sha256,description,created_at "
+                "FROM evidence_attachments WHERE " + " AND ".join(clauses) + " ORDER BY created_at DESC LIMIT ?",
+                args,
+            )
+            return [dict(row) for row in rows]
+
+    def read_evidence_attachment(self, engagement_id: str, attachment_id: str) -> tuple[dict, bytes] | None:
+        """Read only an attachment owned by the supplied engagement and verify its digest."""
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM evidence_attachments WHERE id=? AND engagement_id=?",
+                (str(attachment_id), str(engagement_id)),
+            ).fetchone()
+        if row is None:
+            return None
+        item = dict(row)
+        file_path = self._evidence_path(item["storage_name"])
+        try:
+            raw = file_path.read_bytes()
+        except OSError as exc:
+            raise ValueError("Evidence file is missing or unreadable.") from exc
+        if len(raw) != item["size_bytes"] or hashlib.sha256(raw).hexdigest() != item["sha256"]:
+            raise ValueError("Evidence file integrity check failed.")
+        metadata = {key: value for key, value in item.items() if key != "storage_name"}
+        return metadata, raw
+
+    def delete_evidence_attachment(self, engagement_id: str, attachment_id: str) -> bool:
+        """Delete an attachment record and its file, restricted to its engagement."""
+        storage_name = None
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT storage_name FROM evidence_attachments WHERE id=? AND engagement_id=?",
+                (str(attachment_id), str(engagement_id)),
+            ).fetchone()
+            if row is None:
+                return False
+            storage_name = row["storage_name"]
+            conn.execute(
+                "DELETE FROM evidence_attachments WHERE id=? AND engagement_id=?",
+                (str(attachment_id), str(engagement_id)),
+            )
+        self._evidence_path(storage_name).unlink(missing_ok=True)
+        return True
+
+    def export_evidence_attachments(
+        self,
+        engagement_id: str,
+        *,
+        max_total_bytes: int = 5 * 1024 * 1024,
+    ) -> list[dict]:
+        """Return verified Base64 evidence rows for an encrypted project bundle."""
+        attachments = self.list_evidence_attachments(engagement_id, limit=500)
+        exported: list[dict] = []
+        total_bytes = 0
+        for metadata in attachments:
+            result = self.read_evidence_attachment(engagement_id, metadata["id"])
+            if result is None:
+                raise ValueError("An evidence attachment disappeared during project export.")
+            verified_metadata, raw = result
+            total_bytes += len(raw)
+            if total_bytes > max_total_bytes:
+                raise ValueError("Project evidence attachments exceed the 5 MB encrypted-bundle limit.")
+            exported.append({
+                **verified_metadata,
+                "data_b64": base64.b64encode(raw).decode("ascii"),
+            })
+        return exported
+
+    def import_evidence_attachments(
+        self,
+        engagement_id: str,
+        attachments: list,
+        *,
+        asset_id_map: dict[str, str] | None = None,
+        finding_id_map: dict[str, str] | None = None,
+        max_total_bytes: int = 5 * 1024 * 1024,
+    ) -> int:
+        """Restore attachment rows from a decrypted bundle after validating all content."""
+        if not isinstance(attachments, list) or len(attachments) > 500:
+            raise ValueError("Project evidence must be a list of at most 500 attachments.")
+        asset_id_map = asset_id_map or {}
+        finding_id_map = finding_id_map or {}
+        prepared: list[tuple[dict, bytes]] = []
+        total_bytes = 0
+        for row in attachments:
+            if not isinstance(row, dict):
+                raise ValueError("Project evidence attachment metadata is invalid.")
+            encoded = row.get("data_b64")
+            if not isinstance(encoded, str) or len(encoded) > 7 * 1024 * 1024:
+                raise ValueError("Project evidence attachment data is missing or too large.")
+            try:
+                raw = base64.b64decode(encoded, validate=True)
+            except (ValueError, TypeError) as exc:
+                raise ValueError("Project evidence attachment Base64 is invalid.") from exc
+            total_bytes += len(raw)
+            if not raw or total_bytes > max_total_bytes:
+                raise ValueError("Project evidence attachments exceed the 5 MB import limit.")
+            expected_hash = str(row.get("sha256") or "").lower()
+            if expected_hash and hashlib.sha256(raw).hexdigest() != expected_hash:
+                raise ValueError("Project evidence attachment integrity check failed.")
+            old_asset_id = str(row.get("asset_id") or "")
+            old_finding_id = str(row.get("finding_id") or "")
+            if old_asset_id and old_asset_id not in asset_id_map:
+                raise ValueError("Project evidence references an asset that was not imported.")
+            if old_finding_id and old_finding_id not in finding_id_map:
+                raise ValueError("Project evidence references a finding that was not imported.")
+            prepared.append((row, raw))
+
+        for row, raw in prepared:
+            self.add_evidence_attachment(
+                engagement_id,
+                str(row.get("filename") or "evidence.txt"),
+                raw,
+                asset_id=asset_id_map.get(str(row.get("asset_id") or "")),
+                finding_id=finding_id_map.get(str(row.get("finding_id") or "")),
+                media_type=str(row.get("media_type") or "") or None,
+                description=str(row.get("description") or ""),
+            )
+        return len(prepared)
+
     def begin_scan(
         self,
         engagement_id: str,
@@ -543,7 +829,12 @@ class EngagementStore:
                 host["address"],
                 asset_type="network_host",
                 label=host.get("hostname", ""),
-                metadata={"hostnames": host.get("hostnames", []), "ports": host.get("ports", []), "import_source": fmt},
+                metadata={
+                    "hostnames": host.get("hostnames", []),
+                    "ports": host.get("ports", []),
+                    "import_source": fmt,
+                    **(host.get("metadata") if isinstance(host.get("metadata"), dict) else {}),
+                },
             ))
         return {"imported_assets": len(created), "assets": created, "format": fmt}
 
@@ -584,23 +875,146 @@ class EngagementStore:
             payload = json.loads(raw)
         except json.JSONDecodeError as exc:
             raise ValueError("JSON scan data could not be parsed.") from exc
-        rows = payload.get("hosts", []) if isinstance(payload, dict) else []
+        rows = (
+            payload.get("hosts", payload.get("devices", []))
+            if isinstance(payload, dict) else []
+        )
         if not isinstance(rows, list):
-            raise ValueError("JSON scan data must include a hosts array.")
+            raise ValueError("JSON scan data must include a hosts or devices array.")
+
+        def clean_text(value: Any, limit: int = 300) -> str:
+            return str(value or "").strip()[:limit]
+
         hosts = []
         for row in rows[:1000]:
             if not isinstance(row, dict):
                 continue
-            address = str(row.get("address") or row.get("ip") or row.get("host") or "").strip()[:253]
-            if address:
-                hostnames = row.get("hostnames", [])
-                ports = row.get("ports", [])
-                hosts.append({
-                    "address": address,
-                    "hostname": str(row.get("hostname", ""))[:253],
-                    "hostnames": hostnames[:50] if isinstance(hostnames, list) else [],
-                    "ports": ports[:500] if isinstance(ports, list) else [],
-                })
+            device = row.get("device", {})
+            device = device if isinstance(device, dict) else {}
+            address = clean_text(
+                row.get("address") or row.get("ip") or row.get("host")
+                or row.get("ip_address") or device.get("ip_address")
+                or device.get("ip") or device.get("address"),
+                253,
+            )
+            if not address:
+                continue
+
+            hostname = clean_text(
+                row.get("hostname") or device.get("hostname") or device.get("name"),
+                253,
+            )
+            hostnames_raw = row.get("hostnames", [])
+            hostnames = [
+                clean_text(item, 253)
+                for item in hostnames_raw[:50]
+                if isinstance(item, str) and clean_text(item, 253)
+            ] if isinstance(hostnames_raw, list) else []
+            if hostname and hostname not in hostnames:
+                hostnames.insert(0, hostname)
+            hostnames = hostnames[:50]
+
+            ports_raw = row.get("ports") or row.get("open_ports") or []
+            ports = []
+            if isinstance(ports_raw, list):
+                for port_row in ports_raw[:500]:
+                    raw_port = port_row.get("port", 0) if isinstance(port_row, dict) else port_row
+                    try:
+                        port_number = int(raw_port)
+                    except (TypeError, ValueError):
+                        continue
+                    if not 1 <= port_number <= 65535:
+                        continue
+                    item = {"port": port_number}
+                    if isinstance(port_row, dict):
+                        for key, limit in (
+                            ("protocol", 8), ("state", 20), ("service", 80),
+                            ("product", 100), ("version", 100), ("banner", 1000),
+                        ):
+                            if port_row.get(key) is not None:
+                                item[key] = clean_text(port_row.get(key), limit)
+                    ports.append(item)
+
+            metadata: dict[str, Any] = {}
+            device_metadata = {}
+            for key, limit in (
+                ("ip_address", 253), ("name", 253), ("hostname", 253),
+                ("os", 120), ("os_version", 120), ("mac_address", 40),
+            ):
+                if device.get(key) is not None:
+                    device_metadata[key] = clean_text(device.get(key), limit)
+            if not device_metadata.get("hostname") and device_metadata.get("name"):
+                device_metadata["hostname"] = device_metadata["name"]
+            if device_metadata:
+                metadata["device"] = device_metadata
+
+            for key, limit in (("os", 120), ("os_version", 120), ("ttl", 20)):
+                value = row.get(key, device.get(key))
+                if value is not None:
+                    metadata[key] = clean_text(value, limit)
+
+            smb_rows = row.get("smb_findings")
+            if isinstance(smb_rows, list):
+                safe_smb = []
+                for item in smb_rows[:200]:
+                    if not isinstance(item, dict):
+                        continue
+                    cleaned = {
+                        key: clean_text(item.get(key), 120)
+                        for key in ("domain", "workgroup", "hostname", "os")
+                        if item.get(key) is not None
+                    }
+                    if cleaned:
+                        safe_smb.append(cleaned)
+                if safe_smb:
+                    metadata["smb_findings"] = safe_smb
+
+            web_rows = row.get("web_findings")
+            if isinstance(web_rows, list):
+                safe_web = []
+                for item in web_rows[:200]:
+                    if not isinstance(item, dict):
+                        continue
+                    cleaned = {
+                        key: clean_text(item.get(key), limit)
+                        for key, limit in (
+                            ("url", 1000), ("server", 200), ("title", 200),
+                            ("status", 20),
+                        )
+                        if item.get(key) is not None
+                    }
+                    technologies = item.get("technologies")
+                    if isinstance(technologies, list):
+                        cleaned["technologies"] = [
+                            clean_text(value, 120) for value in technologies[:30]
+                            if isinstance(value, str) and clean_text(value, 120)
+                        ]
+                    if cleaned:
+                        safe_web.append(cleaned)
+                if safe_web:
+                    metadata["web_findings"] = safe_web
+
+            banners = row.get("banners")
+            if isinstance(banners, list):
+                metadata["banners"] = [
+                    clean_text(value, 1000) for value in banners[:200]
+                    if isinstance(value, str) and clean_text(value, 1000)
+                ]
+
+            technologies = row.get("technologies")
+            if isinstance(technologies, list):
+                metadata["technologies"] = [
+                    clean_text(value, 120) for value in technologies[:100]
+                    if isinstance(value, str) and clean_text(value, 120)
+                ]
+
+            hosts.append({
+                "address": address,
+                "hostname": hostname,
+                "hostnames": hostnames,
+                "ports": ports,
+                "metadata": metadata,
+            })
         return hosts
 
     @staticmethod

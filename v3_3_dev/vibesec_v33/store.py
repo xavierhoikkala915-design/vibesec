@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import time
+from contextlib import closing, contextmanager
 import uuid
 from typing import Any
 
@@ -14,7 +15,7 @@ DB_PATH = DATA_DIR / "vibesec_v33.db"
 class Store:
     def __init__(self):
         DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-        with sqlite3.connect(DB_PATH, timeout=15) as conn:
+        with closing(sqlite3.connect(DB_PATH, timeout=15)) as conn:
             conn.execute("PRAGMA journal_mode=WAL")
             conn.executescript("""
             CREATE TABLE IF NOT EXISTS projects (
@@ -61,10 +62,21 @@ class Store:
     def _now() -> str:
         return time.strftime("%Y-%m-%d %H:%M:%S")
 
+    @contextmanager
     def _connect(self):
+        """Provide a transaction-scoped connection and always close it on exit."""
         conn = sqlite3.connect(DB_PATH, timeout=15)
         conn.row_factory = sqlite3.Row
-        return conn
+        try:
+            conn.execute("PRAGMA foreign_keys=ON")
+            conn.execute("PRAGMA busy_timeout=15000")
+            yield conn
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
 
     def projects(self) -> list[dict]:
         with self._connect() as conn:

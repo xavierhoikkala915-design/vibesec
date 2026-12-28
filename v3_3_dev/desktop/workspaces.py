@@ -49,7 +49,10 @@ def _api_call(method: str, path: str, payload: dict | None = None, timeout: floa
     request = urllib.request.Request(APP_URL + path, data=data, headers=headers, method=method)
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
-            value = json_module.loads(response.read(2 * 1024 * 1024).decode("utf-8"))
+            response_limit = 16 * 1024 * 1024 if path == "/api/v42/project/export" else 2 * 1024 * 1024
+            value = json_module.loads(response.read(response_limit + 1).decode("utf-8"))
+            if response_limit < len(json_module.dumps(value, ensure_ascii=False, default=str).encode("utf-8")):
+                raise RuntimeError("VibeSec response exceeded the configured size limit.")
     except urllib.error.HTTPError as exc:
         detail = exc.read(4000).decode("utf-8", errors="replace")
         try:
@@ -78,6 +81,38 @@ class ApiWorker(QThread):
     def run(self) -> None:
         try:
             self.succeeded.emit(_api_call(self.method, self.path, self.payload, self.timeout))
+        except Exception as exc:
+            self.failed.emit(str(exc))
+
+
+class DownloadWorker(QThread):
+    succeeded = Signal(bytes)
+    failed = Signal(str)
+
+    def __init__(self, path: str, max_bytes: int = 5 * 1024 * 1024):
+        super().__init__()
+        self.path = path
+        self.max_bytes = max_bytes
+
+    def run(self) -> None:
+        try:
+            token = _token()
+            if len(token) < 32:
+                raise RuntimeError("VibeSec local pairing token is missing.")
+            request = urllib.request.Request(
+                APP_URL + self.path,
+                headers={"Accept": "application/octet-stream", "X-VibeSec-Token": token},
+                method="GET",
+            )
+            with urllib.request.urlopen(request, timeout=30.0) as response:
+                raw = response.read(self.max_bytes + 1)
+            if not raw or len(raw) > self.max_bytes:
+                raise RuntimeError("The evidence download is empty or exceeds the 5 MB limit.")
+            self.succeeded.emit(raw)
+        except urllib.error.HTTPError as exc:
+            detail = exc.read(2000).decode("utf-8", errors="replace")
+            raise_message = f"Evidence download returned HTTP {exc.code}: {detail}"
+            self.failed.emit(raise_message)
         except Exception as exc:
             self.failed.emit(str(exc))
 
@@ -1303,6 +1338,20 @@ TOOL_SPECS = (
     ("pip-audit", "pip-audit", ["--version"], "Python dependency vulnerability review.", "pipx install pip-audit"),
     ("npm", "npm", ["--version"], "JavaScript package and dependency auditing.", "sudo apt-get install npm"),
     ("Trivy", "trivy", ["--version"], "Local filesystem, dependency, and container image scanning.", "Install from the official Trivy Linux instructions."),
+    ("WhatWeb", "whatweb", ["--version"], "Web technology fingerprinting; inventory check only.", "sudo apt-get install whatweb"),
+    ("Nikto", "nikto", ["-Version"], "Web-server assessment utility; inventory check only.", "sudo apt-get install nikto"),
+    ("Nuclei", "nuclei", ["-version"], "Template-based security checks; inventory check only.", "Install from the official ProjectDiscovery Linux instructions."),
+    ("FFUF", "ffuf", ["-V"], "Web content discovery utility; inventory check only.", "Install from the official FFUF release instructions."),
+    ("Gobuster", "gobuster", ["version"], "Directory and DNS discovery utility; inventory check only.", "Install from the official Gobuster release instructions."),
+    ("SearchSploit", "searchsploit", ["--help"], "Local Exploit-DB reference search; help/version check only.", "sudo apt-get install exploitdb"),
+    ("SMBClient", "smbclient", ["--version"], "SMB share and protocol utility; inventory check only.", "sudo apt-get install smbclient"),
+    ("Enum4linux-ng", "enum4linux-ng", ["--version"], "SMB/Windows enumeration utility; inventory check only.", "Install from the official enum4linux-ng repository instructions."),
+    ("SNMPWalk", "snmpwalk", ["--version"], "SNMP inventory utility; inventory check only.", "sudo apt-get install snmp"),
+    ("SQLMap", "sqlmap", ["--version"], "SQL injection testing utility; inventory check only, not enabled for automatic runs.", "sudo apt-get install sqlmap"),
+    ("testssl.sh", "testssl.sh", ["--version"], "TLS configuration review utility; inventory check only.", "Install from the official testssl.sh repository instructions."),
+    ("THC Hydra", "hydra", ["-h"], "Credential-audit utility; inventory check only and not enabled for automated use.", "sudo apt-get install hydra"),
+    ("Metasploit", "msfconsole", ["--version"], "Security testing framework; inventory check only and not enabled for arbitrary execution.", "Install from the official Metasploit Linux instructions."),
+    ("Telnet", "telnet", ["--help"], "Legacy protocol client; inventory check only.", "sudo apt-get install telnet"),
 )
 
 class ToolInventoryWorker(QThread):
@@ -1647,11 +1696,14 @@ class EngagementStudioPage(WorkspacePage):
         self.finding_cvss.setPlaceholderText("CVSS 0.0–10.0")
         update_finding_button = QPushButton("Update Finding")
         update_finding_button.clicked.connect(self.update_finding)
+        ai_guidance_button = QPushButton("AI Review Guidance")
+        ai_guidance_button.clicked.connect(self.request_finding_guidance)
         review_row.addWidget(self.finding_id, 2)
         review_row.addWidget(self.finding_status)
         review_row.addWidget(self.finding_tags, 1)
         review_row.addWidget(self.finding_cvss)
         review_row.addWidget(update_finding_button)
+        review_row.addWidget(ai_guidance_button)
         root.addLayout(review_row)
 
         cve_row = QHBoxLayout()
@@ -1707,6 +1759,43 @@ class EngagementStudioPage(WorkspacePage):
         note_row.addWidget(self.note_body, 2)
         note_row.addWidget(note_button)
         root.addLayout(note_row)
+
+        root.addWidget(self.heading("EVIDENCE ATTACHMENTS"))
+        root.addWidget(self.muted(
+            "Attach screenshots, logs, text, JSON, CSV, or PDF evidence to this engagement. "
+            "Files are stored locally with generated filenames, size limits, SHA-256 integrity checks, "
+            "and engagement-scoped access."
+        ))
+        evidence_row = QHBoxLayout()
+        self.evidence_attachments = QComboBox()
+        self.evidence_attachments.setMinimumWidth(300)
+        self.evidence_attach_button = QPushButton("Attach Evidence File")
+        self.evidence_attach_button.clicked.connect(self.attach_evidence)
+        self.evidence_refresh_button = QPushButton("Refresh")
+        self.evidence_refresh_button.clicked.connect(self.refresh_evidence)
+        self.evidence_download_button = QPushButton("Download Selected")
+        self.evidence_download_button.clicked.connect(self.download_evidence)
+        self.evidence_delete_button = QPushButton("Delete Selected")
+        self.evidence_delete_button.clicked.connect(self.delete_evidence)
+        evidence_row.addWidget(self.evidence_attachments, 2)
+        evidence_row.addWidget(self.evidence_attach_button)
+        evidence_row.addWidget(self.evidence_refresh_button)
+        evidence_row.addWidget(self.evidence_download_button)
+        evidence_row.addWidget(self.evidence_delete_button)
+        root.addLayout(evidence_row)
+        root.addWidget(self.muted("Link new attachments to a specific asset and/or finding (or leave both at engagement level)."))
+        evidence_link_row = QHBoxLayout()
+        self.evidence_asset = QComboBox()
+        self.evidence_asset.addItem("Engagement-level · no asset link", "")
+        self.evidence_finding = QComboBox()
+        self.evidence_finding.addItem("Engagement-level · no finding link", "")
+        evidence_link_row.addWidget(QLabel("Link to asset"))
+        evidence_link_row.addWidget(self.evidence_asset, 1)
+        evidence_link_row.addWidget(QLabel("Link to finding"))
+        evidence_link_row.addWidget(self.evidence_finding, 1)
+        root.addLayout(evidence_link_row)
+        self._evidence_rows: dict[str, dict] = {}
+        self._download_workers: set[DownloadWorker] = set()
 
         report_row = QHBoxLayout()
         self.include_unverified = QCheckBox("Include incomplete / unverified findings")
@@ -1855,6 +1944,46 @@ class EngagementStudioPage(WorkspacePage):
             self.refresh_engagement_data(),
         ), failure=lambda err: self.status.setText("Could not update finding: " + err))
 
+    def request_finding_guidance(self) -> None:
+        engagement_id = self._engagement_id()
+        finding_id = self.finding_id.text().strip()
+        if not engagement_id or not finding_id:
+            self.status.setText("Select an engagement and enter a finding ID first.")
+            return
+        if not self.confirm(
+            self,
+            "Share finding with AI for review",
+            "Send this finding's title, severity, description, evidence, recommendation, and linked asset metadata "
+            "to your configured AI provider to draft review guidance?\n\n"
+            "VibeSec redacts common secret patterns and treats all evidence as untrusted. "
+            "No commands, scans, or network actions will run. Review the AI response before using it.",
+        ):
+            return
+        self.status.setText("Requesting evidence-grounded AI review guidance...")
+        self.api(
+            "POST",
+            "/api/v42/findings/ai-guidance",
+            {
+                "engagement_id": engagement_id,
+                "finding_id": finding_id,
+                "provider": "auto",
+                "share_confirmed": True,
+            },
+            success=self._finding_guidance_received,
+            failure=lambda err: self.status.setText("AI finding guidance failed: " + err),
+            timeout=90.0,
+        )
+
+    def _finding_guidance_received(self, result: dict) -> None:
+        self.output.setPlainText(
+            "AI FINDING REVIEW GUIDANCE\n"
+            + "Provider: " + str(result.get("provider", "configured provider")) + "\n"
+            + "Human review required: " + str(result.get("requires_human_review", True)) + "\n"
+            + "No execution performed: " + str(not result.get("execution_performed", False)) + "\n\n"
+            + str(result.get("guidance", "No guidance returned."))
+        )
+        self.status.setText("AI guidance drafted. Validate each statement against the evidence before applying it.")
+
     def analyze_engagement(self) -> None:
         engagement_id = self._engagement_id()
         if not engagement_id:
@@ -1903,6 +2032,154 @@ class EngagementStudioPage(WorkspacePage):
             self.status.setText("Note saved."), self.refresh_engagement_data(),
         ), failure=lambda err: self.status.setText("Could not save note: " + err))
 
+    def refresh_evidence(self, engagement_id: str | None = None) -> None:
+        engagement_id = engagement_id or self._engagement_id()
+        if not engagement_id or not hasattr(self, "evidence_attachments"):
+            return
+        from urllib.parse import quote
+        self.api(
+            "GET",
+            "/api/v42/evidence?engagement_id=" + quote(engagement_id, safe=""),
+            success=self._show_evidence,
+            failure=lambda err: self.status.setText("Could not load evidence attachments: " + err),
+        )
+
+    def _show_evidence(self, result: dict) -> None:
+        rows = result.get("attachments", [])
+        self._evidence_rows = {
+            str(row.get("id")): row for row in rows
+            if isinstance(row, dict) and row.get("id")
+        }
+        selected = str(self.evidence_attachments.currentData() or "")
+        self.evidence_attachments.clear()
+        for attachment_id, row in self._evidence_rows.items():
+            filename = str(row.get("filename") or "evidence")
+            size = int(row.get("size_bytes") or 0)
+            self.evidence_attachments.addItem(
+                f"{filename} · {size:,} bytes · {row.get('created_at', '')}",
+                attachment_id,
+            )
+        if selected:
+            index = self.evidence_attachments.findData(selected)
+            if index >= 0:
+                self.evidence_attachments.setCurrentIndex(index)
+        if not rows:
+            self.status.setText("No evidence attachments in this engagement yet.")
+
+    def attach_evidence(self) -> None:
+        engagement_id = self._engagement_id()
+        if not engagement_id:
+            self.status.setText("Select an engagement before attaching evidence.")
+            return
+        path, _selected = QFileDialog.getOpenFileName(
+            self,
+            "Attach Evidence File",
+            str(Path.home()),
+            "Evidence files (*.png *.jpg *.jpeg *.webp *.txt *.log *.json *.csv *.pdf)",
+        )
+        if not path:
+            return
+        file_path = Path(path)
+        try:
+            raw = file_path.read_bytes()
+        except OSError as exc:
+            self.status.setText("Could not read evidence file: " + str(exc))
+            return
+        if not raw or len(raw) > 5 * 1024 * 1024:
+            self.status.setText("Evidence files must be between 1 byte and 5 MB.")
+            return
+        if not self.confirm(
+            self,
+            "Attach evidence",
+            f"Attach this file to the selected engagement?\n\n{file_path.name}\n{len(raw):,} bytes\n"
+            f"Asset link: {self.evidence_asset.currentText()}\nFinding link: {self.evidence_finding.currentText()}\n\n"
+            "The file will be stored locally. Do not attach passwords, API keys, session tokens, or unnecessary personal data.",
+        ):
+            return
+        payload = {
+            "engagement_id": engagement_id,
+            "filename": file_path.name,
+            "data_b64": self._base64.b64encode(raw).decode("ascii"),
+            "asset_id": str(self.evidence_asset.currentData() or ""),
+            "finding_id": str(self.evidence_finding.currentData() or ""),
+            "description": "Evidence attached from VibeSec Engagement Studio.",
+        }
+        self.evidence_attach_button.setEnabled(False)
+        self.api(
+            "POST", "/api/v42/evidence/add", payload,
+            success=lambda result: (
+                self.evidence_attach_button.setEnabled(True),
+                self.status.setText("Evidence attached · SHA-256 " + str(result.get("attachment", {}).get("sha256", ""))),
+                self.refresh_evidence(engagement_id),
+            ),
+            failure=lambda err: (
+                self.evidence_attach_button.setEnabled(True),
+                self.status.setText("Could not attach evidence: " + err),
+            ),
+            timeout=45.0,
+        )
+
+    def download_evidence(self) -> None:
+        attachment_id = str(self.evidence_attachments.currentData() or "")
+        row = self._evidence_rows.get(attachment_id)
+        engagement_id = self._engagement_id()
+        if not attachment_id or not row or not engagement_id:
+            self.status.setText("Select an evidence attachment first.")
+            return
+        filename = str(row.get("filename") or "evidence.bin")
+        save_path, _selected = QFileDialog.getSaveFileName(
+            self, "Save Evidence Attachment", str(Path.home() / filename), "All files (*)"
+        )
+        if not save_path:
+            return
+        from urllib.parse import quote
+        api_path = (
+            "/api/v42/evidence/download?engagement_id=" + quote(engagement_id, safe="")
+            + "&id=" + quote(attachment_id, safe="")
+        )
+        worker = DownloadWorker(api_path)
+        self._download_workers.add(worker)
+        worker.succeeded.connect(lambda raw, target=save_path: self._evidence_downloaded(target, raw))
+        worker.failed.connect(lambda err: self.status.setText("Evidence download failed: " + err))
+        worker.finished.connect(lambda worker=worker: self._download_workers.discard(worker))
+        self.status.setText("Downloading selected evidence attachment...")
+        worker.start()
+
+    def _evidence_downloaded(self, save_path: str, raw: bytes) -> None:
+        try:
+            target = Path(save_path)
+            target.write_bytes(raw)
+            try:
+                os.chmod(target, 0o600)
+            except OSError:
+                pass
+            self.status.setText(f"Evidence saved to {target} · {len(raw):,} bytes.")
+        except OSError as exc:
+            self.status.setText("Could not save downloaded evidence: " + str(exc))
+
+    def delete_evidence(self) -> None:
+        attachment_id = str(self.evidence_attachments.currentData() or "")
+        row = self._evidence_rows.get(attachment_id)
+        engagement_id = self._engagement_id()
+        if not attachment_id or not row or not engagement_id:
+            self.status.setText("Select an evidence attachment first.")
+            return
+        if not self.confirm(
+            self,
+            "Delete evidence attachment",
+            "Permanently delete this local evidence file and its metadata?\n\n" + str(row.get("filename", "evidence")),
+        ):
+            return
+        self.api(
+            "POST", "/api/v42/evidence/delete",
+            {"engagement_id": engagement_id, "attachment_id": attachment_id},
+            success=lambda _result: (
+                self.status.setText("Evidence attachment deleted."),
+                self.refresh_evidence(engagement_id),
+            ),
+            failure=lambda err: self.status.setText("Could not delete evidence: " + err),
+        )
+
     def _engagement_id(self) -> str:
         return str(self.engagement.currentData() or "")
 
@@ -1943,10 +2220,17 @@ class EngagementStudioPage(WorkspacePage):
         engagement_id = self._engagement_id()
         if not engagement_id or not hasattr(self, "output"):
             return
+        if getattr(self, "_evidence_option_engagement_id", "") != engagement_id:
+            self.evidence_asset.clear()
+            self.evidence_asset.addItem("Engagement-level · no asset link", "")
+            self.evidence_finding.clear()
+            self.evidence_finding.addItem("Engagement-level · no finding link", "")
+            self._evidence_option_engagement_id = engagement_id
         from urllib.parse import quote
         encoded = quote(engagement_id, safe="")
         def assets_loaded(assets_result: dict) -> None:
             self._last_assets = assets_result.get("assets", [])
+            self.refresh_evidence(engagement_id)
             self._refresh_findings_and_scans(engagement_id)
         self.api("GET", "/api/v42/assets?engagement_id=" + encoded, success=assets_loaded,
                  failure=lambda err: self.status.setText("Could not load assets: " + err))
@@ -1955,7 +2239,7 @@ class EngagementStudioPage(WorkspacePage):
         from urllib.parse import quote
         encoded = quote(engagement_id, safe="")
         self.api("GET", "/api/v42/findings?engagement_id=" + encoded,
-                 success=lambda result: self._render_engagement_data(result.get("findings", []), self._last_assets, []),
+                 success=self._findings_loaded,
                  failure=lambda err: self.status.setText("Could not load findings: " + err))
         self.api("GET", "/api/v42/scans?engagement_id=" + encoded,
                  success=lambda result: self._render_engagement_data(
@@ -1964,19 +2248,53 @@ class EngagementStudioPage(WorkspacePage):
                  failure=lambda err: self.status.setText("Could not load scans: " + err))
         self._last_findings = []
 
+    def _findings_loaded(self, result: dict) -> None:
+        findings = result.get("findings", [])
+        self._last_findings = findings if isinstance(findings, list) else []
+        self._set_evidence_link_options(self._last_assets, self._last_findings)
+        self._render_engagement_data(self._last_findings, self._last_assets, [])
+
+    def _set_evidence_link_options(self, assets: list, findings: list) -> None:
+        selected_asset = str(self.evidence_asset.currentData() or "")
+        selected_finding = str(self.evidence_finding.currentData() or "")
+        self.evidence_asset.clear()
+        self.evidence_asset.addItem("Engagement-level · no asset link", "")
+        for item in assets:
+            if not isinstance(item, dict) or not item.get("id"):
+                continue
+            label = str(item.get("label") or item.get("address") or "Asset")
+            asset_type = str(item.get("asset_type") or "asset")
+            self.evidence_asset.addItem(f"{label} · {asset_type}", str(item["id"]))
+        self.evidence_finding.clear()
+        self.evidence_finding.addItem("Engagement-level · no finding link", "")
+        for item in findings:
+            if not isinstance(item, dict) or not item.get("id"):
+                continue
+            severity = str(item.get("severity") or "info").upper()
+            title = str(item.get("title") or "Untitled finding")
+            self.evidence_finding.addItem(f"[{severity}] {title}", str(item["id"]))
+        if selected_asset:
+            index = self.evidence_asset.findData(selected_asset)
+            if index >= 0:
+                self.evidence_asset.setCurrentIndex(index)
+        if selected_finding:
+            index = self.evidence_finding.findData(selected_finding)
+            if index >= 0:
+                self.evidence_finding.setCurrentIndex(index)
+
     def _render_engagement_data(self, findings: list, assets: list, scans: list) -> None:
         if findings:
             self._last_findings = findings
         rows = ["ASSETS"]
         rows.extend(
-            f"{item.get('icon', '📄')} {item.get('label') or item.get('address')} · {item.get('asset_type')} · {item.get('address')}"
+            f"{item.get('icon', '📄')} {item.get('label') or item.get('address')} · {item.get('asset_type')} · {item.get('address')} · ID {item.get('id')}"
             for item in assets
         )
         if not assets:
             rows.append("No assets recorded.")
         rows.extend(["", "FINDINGS"])
         rows.extend(
-            f"[{str(item.get('severity', 'info')).upper()}] {item.get('title')} · {item.get('status')} · CVSS {item.get('cvss') or 'N/A'} · {item.get('cve_id') or 'No CVE'}"
+            f"[{str(item.get('severity', 'info')).upper()}] {item.get('title')} · {item.get('status')} · CVSS {item.get('cvss') or 'N/A'} · {item.get('cve_id') or 'No CVE'} · ID {item.get('id')}"
             for item in (findings or getattr(self, "_last_findings", []))
         )
         if not findings and not getattr(self, "_last_findings", []):
