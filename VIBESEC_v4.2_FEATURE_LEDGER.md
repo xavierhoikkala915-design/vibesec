@@ -45,7 +45,7 @@
 | Keyword/category search across services, findings, CVEs, and assets | Foundation added: finding keyword/tag filters in API and UI; cross-entity category search still planned |
 | Move assets between engagements | Foundation added: move API also moves linked findings, notes, and scan history |
 | Manual finding-to-CVE association | Foundation added |
-| Engagement notes and evidence attachments | Foundation added on staging: bounded 5 MB files, safe generated storage names, SHA-256 integrity checks, engagement-scoped APIs, desktop attach/download/delete controls, per-asset/per-finding link selectors, and IDs in the engagement summary; metadata follows asset moves, encrypted project transfer and guided report indexes |
+| Engagement notes and evidence attachments | Foundation added on staging: bounded 5 MB files, safe generated storage names, SHA-256 integrity checks, engagement-scoped APIs, desktop attach/download/delete controls, per-asset/per-finding selectors, IDs in the engagement summary, stale-selector clearing on engagement changes, and backend validation that finding-linked evidence uses the finding's asset; metadata follows asset moves, encrypted project transfer and guided report indexes |
 | Import third-party scan results | Foundation added on staging: Nmap XML, normalized JSON, CSV, and LLMtary nested `device`/`open_ports` JSON; allowlisted OS/SMB/web observations are retained and credential-like fields discarded |
 | View original/raw scan output | Planned UI integration; bounded scan summaries are stored |
 | Avoid accidentally rerunning the same scan | Foundation added: per-asset/tool/profile cooldown fingerprint |
@@ -126,7 +126,7 @@ The tool manager must detect availability, show purpose/version, test connectivi
 | Custom summary graphics and charts | Planned |
 | Encrypted project export/import | Foundation added: desktop UI and API integrated; versioned AES-256-GCM/PBKDF2 bundles strip secret fields and preserve assets, findings, notes, scan history, and integrity-checked evidence attachments (5 MB evidence cap) |
 | PenPeeper-compatible `.penex` import/export | Planned only if format/license/compatibility permits; no claim of file-format compatibility yet |
-| Evidence redaction and reproducible bundles | Foundation added: common secret patterns are redacted from AI finding context; evidence files are SHA-256 verified and included in encrypted bundles; broader redaction coverage remains planned |
+| Evidence redaction and reproducible bundles | Foundation added: common secret patterns are redacted from AI finding context and report attachment metadata; Markdown metadata is escaped, evidence files are SHA-256 verified, and attachments are included in encrypted bundles; broader redaction coverage remains planned |
 | Before/after retest comparison | Planned |
 
 ## F. AI provider support and product quality
