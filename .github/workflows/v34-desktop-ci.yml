@@ -2,25 +2,27 @@ name: VibeSec Development Checks
 
 on:
   push:
-    branches: [v3.4-desktop-dev, v4.0-dev, v4.1-dev, v4.2-dev, v4.2-integration-staging]
+    branches: [v3.4-desktop-dev, v4.0-dev, v4.1-dev, v4.2-dev, v4.2-integration-staging, v4.3-nova-staging]
     paths:
       - "v3_3_dev/**"
       - "VIBESEC_v3.4_*.md"
       - "VIBESEC_v4.0_*.md"
       - "VIBESEC_v4.1_*.md"
       - "VIBESEC_v4.2_*.md"
+      - "VIBESEC_v4.3_*.md"
       - "THIRD_PARTY_NOTICES.md"
       - "VIBESEC_v4.2_STAGING_PLAN.md"
       - "integration/**"
       - ".github/workflows/v34-desktop-ci.yml"
   pull_request:
-    branches: [v3.4-desktop-dev, v4.0-dev, v4.1-dev, v4.2-dev, v4.2-integration-staging]
+    branches: [v3.4-desktop-dev, v4.0-dev, v4.1-dev, v4.2-dev, v4.2-integration-staging, v4.3-nova-staging]
     paths:
       - "v3_3_dev/**"
       - "VIBESEC_v3.4_*.md"
       - "VIBESEC_v4.0_*.md"
       - "VIBESEC_v4.1_*.md"
       - "VIBESEC_v4.2_*.md"
+      - "VIBESEC_v4.3_*.md"
       - "THIRD_PARTY_NOTICES.md"
       - "VIBESEC_v4.2_STAGING_PLAN.md"
       - "integration/**"

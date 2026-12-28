@@ -1311,7 +1311,8 @@ class MainWindow(QMainWindow):
 
     def _open_browser_lab(self) -> None:
         """Open the isolated Browser Lab from the Dashboard shortcut."""
-        self.navigate_to_workspace(2)
+        self.nav_search.clear()
+        self.nav.setCurrentRow(2)
 
     def change_page(self, index: int) -> None:
         self.stack.setCurrentIndex(max(0, index))
