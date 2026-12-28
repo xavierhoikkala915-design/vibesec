@@ -133,7 +133,7 @@ class StartupWindow(QMainWindow):
         self._build()
         self._animate_intro()
         if self.values["startup_mode"] in {"app", "browser"}:
-            QTimer.singleShot(1900, lambda: self.mode_chosen.emit(self.values["startup_mode"]))
+            QTimer.singleShot(450, lambda: self.mode_chosen.emit(self.values["startup_mode"]))
 
     def _build(self):
         root = QWidget()
