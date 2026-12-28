@@ -100,10 +100,32 @@ class DesktopShellStaticTests(unittest.TestCase):
             self.assertIn(control, source)
         self.assertIn("self.browser_lab_page = None", source)
         self.assertIn("self.workspace_factories", source)
-        self.assertIn("self.stack.replaceWidget(target_index, page)", source)
+        self.assertIn("old_page = self.stack.widget(target_index)", source)
+        self.assertIn("self.stack.removeWidget(old_page)", source)
+        self.assertIn("self.stack.insertWidget(target_index, page)", source)
+        self.assertNotIn("self.stack.replaceWidget(", source)
         self.assertIn('"Real Chrome + Extension"', source)
         self.assertIn('DashboardCard("Real Google Chrome"', source)
         self.assertIn("self.nav.setCurrentRow(2)", source)
+
+    def test_lazy_workspace_swap_preserves_stack_position(self):
+        class FakeStack:
+            def __init__(self, widgets):
+                self.widgets = list(widgets)
+            def widget(self, index):
+                return self.widgets[index] if 0 <= index < len(self.widgets) else None
+            def removeWidget(self, widget):
+                self.widgets.remove(widget)
+            def insertWidget(self, index, widget):
+                self.widgets.insert(index, widget)
+
+        stack = FakeStack(["dashboard", "chat-placeholder", "browser-placeholder"])
+        index = 1
+        old_page = stack.widget(index)
+        stack.removeWidget(old_page)
+        stack.insertWidget(index, "chat-page")
+        self.assertEqual(stack.widgets, ["dashboard", "chat-page", "browser-placeholder"])
+        self.assertEqual(stack.widget(index), "chat-page")
 
     def test_workspace_pages_are_created_lazily(self):
         source = DESKTOP_APP.read_text(encoding="utf-8")
@@ -111,7 +133,10 @@ class DesktopShellStaticTests(unittest.TestCase):
         self.assertIn("placeholder = QWidget()", source)
         self.assertIn("if name not in self.workspace_pages:", source)
         self.assertIn("page = page_class()", source)
-        self.assertIn("self.stack.replaceWidget(target_index, page)", source)
+        self.assertIn("old_page = self.stack.widget(target_index)", source)
+        self.assertIn("self.stack.removeWidget(old_page)", source)
+        self.assertIn("self.stack.insertWidget(target_index, page)", source)
+        self.assertNotIn("self.stack.replaceWidget(", source)
 
     def test_desktop_workspace_module_compiles(self):
         source = WORKSPACES.read_text(encoding="utf-8")
