@@ -130,7 +130,16 @@ jobs:
         if: matrix.name == 'LLMtary'
         working-directory: ${{ matrix.directory }}
         run: |
-          find test -type f -name '*.dart' -print0 | xargs -0 -r sed -i 's/package:penexecuter\\//package:llmtary\\//g'
+          python - <<'PY'
+          from pathlib import Path
+
+          for test_file in Path("test").rglob("*.dart"):
+              source = test_file.read_text(encoding="utf-8")
+              test_file.write_text(
+                  source.replace("package:penexecuter/", "package:llmtary/"),
+                  encoding="utf-8",
+              )
+          PY
       - name: Upgrade PenPeeper Flutter Quill for current Flutter API (temporary CI checkout only)
         if: matrix.name == 'PenPeeper'
         working-directory: ${{ matrix.directory }}
