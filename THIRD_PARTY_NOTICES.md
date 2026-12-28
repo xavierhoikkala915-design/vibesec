@@ -6,7 +6,7 @@ Project: https://github.com/chetstriker/LLMtary
 License: MIT  
 Author/copyright notice: the LLMtary repository's MIT license notice must be retained with any copied or adapted source distributed from that project.
 
-VibeSec 4.2 includes adapted Python utilities based on LLMtary's `LLMSemaphore`, `CvssCalculator`, `DeviceClassifier`, and `SubdomainTakeoverFingerprints`. They provide bounded AI request concurrency, CVSS v3.1 scoring, heuristic asset classification, and evidence-only takeover signature matching. The takeover matcher does not make network requests or mark findings as verified. The upstream copyright and full MIT license are preserved in `third_party/licenses/LLMtary-MIT.txt`.
+VibeSec 4.2 includes adapted Python utilities based on LLMtary's `LLMSemaphore`, `CvssCalculator`, `DeviceClassifier`, and `SubdomainTakeoverFingerprints`. They provide bounded AI request concurrency, CVSS v3.1 scoring, heuristic asset classification, evidence-only Active Directory/IPv6/SNMP/AJP hints, and evidence-only takeover signature matching. The takeover matcher does not make network requests or mark findings as verified. The upstream copyright and full MIT license are preserved in `third_party/licenses/LLMtary-MIT.txt`.
 
 ## PenPeeper
 

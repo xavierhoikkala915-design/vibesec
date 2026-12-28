@@ -13,6 +13,11 @@ from vibesec_v33.v42.llmtary_adaptations import (
     classify_target_ip,
     cvss31_severity,
     detect_subdomain_takeover_candidate,
+    device_evidence_indicators,
+    has_active_directory_indicators,
+    has_ajp_evidence,
+    has_ipv6_evidence,
+    has_snmp_evidence,
 )
 
 
@@ -42,6 +47,41 @@ class LLMtaryAdaptationTests(unittest.TestCase):
         self.assertIsNone(detect_subdomain_takeover_candidate(
             "demo.github.io", "normal website content"
         ))
+
+
+    def test_device_classifier_accepts_llmtary_open_ports_shape(self):
+        result = classify_device({
+            "device": {"hostname": "print-01.lab", "os": "Linux"},
+            "open_ports": [{"port": "9100"}, {"port": 631}],
+        })
+        self.assertEqual(result["device_type"], "printer")
+        self.assertIn(631, result["observed_ports"])
+        self.assertIn(9100, result["observed_ports"])
+
+    def test_device_evidence_indicators_are_metadata_only(self):
+        asset = {
+            "device": {
+                "ip_address": "2001:db8::10",
+                "hostname": "dc01.corp",
+                "os": "Windows Server",
+            },
+            "open_ports": [{"port": "389"}],
+            "smb_findings": [{"domain": "CORP"}],
+            "metadata": {"ports": [{"port": 161}, {"port": 8009}]},
+        }
+        result = device_evidence_indicators(asset)
+        self.assertTrue(result["active_directory_candidate"])
+        self.assertTrue(result["ipv6_observed"])
+        self.assertTrue(result["snmp_observed"])
+        self.assertTrue(result["ajp_observed"])
+        self.assertEqual(result["confidence"], "low")
+        self.assertFalse(result["verified"])
+
+    def test_device_evidence_rejects_empty_or_unrelated_observations(self):
+        self.assertFalse(has_active_directory_indicators({}))
+        self.assertFalse(has_ipv6_evidence({"address": "192.0.2.20"}))
+        self.assertFalse(has_snmp_evidence({"banner": "ordinary web server"}))
+        self.assertFalse(has_ajp_evidence({"banner": "ordinary HTTP server"}))
 
     def test_ip_classification_does_not_treat_domain_as_ip(self):
         self.assertEqual(classify_target_ip("192.168.1.10"), "internal_or_lab")

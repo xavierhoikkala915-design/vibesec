@@ -107,18 +107,8 @@ def classify_device(asset: dict[str, Any]) -> dict[str, Any]:
     """Classify an existing asset observation; scores are hints, not identity proof."""
     metadata = asset.get("metadata", {}) if isinstance(asset, dict) else {}
     metadata = metadata if isinstance(metadata, dict) else {}
-    ports_raw = metadata.get("ports", [])
-    ports: set[int] = set()
-    if isinstance(ports_raw, list):
-        for row in ports_raw[:500]:
-            try:
-                port = int(row.get("port", 0)) if isinstance(row, dict) else int(row)
-                if 1 <= port <= 65535:
-                    ports.add(port)
-            except (TypeError, ValueError):
-                continue
-    text = " ".join(str(v) for v in (asset or {}).values()).lower()
-    text += " " + " ".join(str(v) for v in metadata.values()).lower()
+    ports = _observed_ports(asset)
+    text = " ".join(_collect_observation_strings(asset)).lower()
     scores = {name: sum(weight for port, weight in mapping.items() if port in ports)
               for name, mapping in _DEVICE_PORTS.items()}
     for kind, terms in _DEVICE_TERMS.items():
@@ -188,3 +178,116 @@ def classify_target_ip(address: str) -> str:
     if ip.is_private or ip.is_loopback or ip.is_link_local:
         return "internal_or_lab"
     return "special_purpose"
+
+
+def _observed_ports(asset: dict[str, Any]) -> set[int]:
+    """Extract bounded port observations from VibeSec or LLMtary-shaped assets."""
+    if not isinstance(asset, dict):
+        return set()
+    metadata = asset.get("metadata", {})
+    metadata = metadata if isinstance(metadata, dict) else {}
+    rows: list[Any] = []
+    for candidate in (metadata.get("ports"), asset.get("open_ports")):
+        if isinstance(candidate, list):
+            rows.extend(candidate[:500])
+    ports: set[int] = set()
+    for row in rows[:1000]:
+        raw = row.get("port", 0) if isinstance(row, dict) else row
+        try:
+            port = int(raw)
+        except (TypeError, ValueError):
+            continue
+        if 1 <= port <= 65535:
+            ports.add(port)
+    return ports
+
+
+def _collect_observation_strings(value: Any, *, limit: int = 2000) -> list[str]:
+    """Collect bounded strings from nested scan/asset data without trusting its shape."""
+    found: list[str] = []
+    stack = [value]
+    while stack and len(found) < limit:
+        current = stack.pop()
+        if isinstance(current, str):
+            if current:
+                found.append(current[:2000])
+        elif isinstance(current, dict):
+            stack.extend(list(current.values())[:500])
+        elif isinstance(current, list):
+            stack.extend(current[:500])
+    return found
+
+
+def has_active_directory_indicators(asset: dict[str, Any]) -> bool:
+    """Return a low-confidence AD candidate signal from existing observations."""
+    if not isinstance(asset, dict):
+        return False
+    ports = _observed_ports(asset)
+    if ports.intersection({88, 389, 636, 3268, 3269}):
+        return True
+    smb_rows = asset.get("smb_findings")
+    metadata = asset.get("metadata", {})
+    if not isinstance(smb_rows, list) and isinstance(metadata, dict):
+        smb_rows = metadata.get("smb_findings")
+    if isinstance(smb_rows, list):
+        for entry in smb_rows[:200]:
+            if isinstance(entry, dict):
+                domain = str(entry.get("domain") or entry.get("workgroup") or "").strip().upper()
+                if domain and domain != "WORKGROUP":
+                    return True
+    text = " ".join(_collect_observation_strings(asset)).lower()
+    if "windows" in text and isinstance(smb_rows, list) and bool(smb_rows):
+        return True
+    hostnames = [value.lower() for value in _collect_observation_strings(asset)]
+    return any(
+        re.search(r"(?:^|[.\\s])[^.\\s]+(?:\\.local|\\.corp|\\.internal|\\.ad|\\.lan)$", host)
+        for host in hostnames
+    )
+
+
+def has_ipv6_evidence(asset: dict[str, Any]) -> bool:
+    """Detect syntactically valid IPv6 literals in existing asset observations."""
+    if not isinstance(asset, dict):
+        return False
+    pattern = re.compile(r"(?<![0-9A-Fa-f:])(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f:]{0,4}(?![0-9A-Fa-f:])")
+    for value in _collect_observation_strings(asset):
+        for candidate in pattern.findall(value):
+            try:
+                if isinstance(ipaddress.ip_address(candidate), ipaddress.IPv6Address):
+                    return True
+            except ValueError:
+                continue
+    return False
+
+
+def has_snmp_evidence(asset: dict[str, Any]) -> bool:
+    """Detect SNMP port/banner observations; this does not query an SNMP service."""
+    if not isinstance(asset, dict):
+        return False
+    if _observed_ports(asset).intersection({161, 162}):
+        return True
+    return any(re.search(r"\\bsnmp\\b", value, re.IGNORECASE)
+               for value in _collect_observation_strings(asset))
+
+
+def has_ajp_evidence(asset: dict[str, Any]) -> bool:
+    """Detect AJP port/banner observations; this does not contact the service."""
+    if not isinstance(asset, dict):
+        return False
+    if 8009 in _observed_ports(asset):
+        return True
+    return any(re.search(r"\\bajp(?:13)?\\b", value, re.IGNORECASE)
+               for value in _collect_observation_strings(asset))
+
+
+def device_evidence_indicators(asset: dict[str, Any]) -> dict[str, Any]:
+    """Build low-confidence protocol/environment hints from pre-existing observations."""
+    return {
+        "active_directory_candidate": has_active_directory_indicators(asset),
+        "ipv6_observed": has_ipv6_evidence(asset),
+        "snmp_observed": has_snmp_evidence(asset),
+        "ajp_observed": has_ajp_evidence(asset),
+        "confidence": "low",
+        "basis": "Heuristics over stored scan/import metadata only; no network requests are made.",
+        "verified": False,
+    }
