@@ -26,11 +26,13 @@ Upstream branches may move. Do not silently update these pins; review the diff, 
 
 ## Baseline test findings
 
-The first unmodified upstream run on the pinned commits completed the VibeSec desktop checks successfully, but exposed upstream test/dependency failures:
+The current staging CI runs the exact pinned upstream commits alongside VibeSec's own checks. CI-only compatibility changes affect temporary upstream checkouts; neither upstream repository is modified.
 
-- **LLMtary:** several tests could not compile because test files still import `package:penexecuter/...`, while the current `pubspec.yaml` declares the package as `llmtary`. Staging CI rewrites that stale package prefix in its temporary checkout only. No upstream files are changed.
-- **PenPeeper:** the initial run reported **133 tests passed and 11 failed**. Seven failures were caused by findings tests accessing `DatabaseHelper` before `AppPathsService.initialize()`; one clipboard widget test expected a `Copied!` widget that was not present; and dependency compilation failed because locked `flutter_quill 11.5.0` does not implement Flutter's `TextInputClient.onFocusReceived` method. The `flutter_quill` 11.5.1 changelog records the required implementation for Flutter 3.44+. Staging CI upgrades this dependency in its temporary checkout only, without changing the PenPeeper source or lockfile in its repository.
-- These failures are upstream baseline issues, not regressions from VibeSec changes. They remain visible in the CI logs and must not be silently treated as passing. Any source reuse requires the relevant tests to pass; known upstream test-harness defects must be documented and independently tested before a feature is considered integrated.
+- **VibeSec:** the desktop-foundation job passed **115 unit tests** and the desktop import/compile, Web Studio JavaScript syntax, and shell-script syntax checks on commit `dff8fc1a81662d6a9310e3edf72a6e27542fc79b`. The SQLite connection lifecycle regression test passed with no `ResourceWarning` in that run.
+- **LLMtary:** the temporary checkout rewrites the stale test-only `package:penexecuter/...` imports to the current declared package name `llmtary`. The pinned suite then reports **119 passed, 2 failed**: the prompt integration test expects a `proofCommand` output block that the current prompt omits, and the Flutter template counter-widget smoke test still expects a counter that is not part of the current LLMtary app. These are visible upstream source/test mismatches, not VibeSec regressions.
+- **PenPeeper:** staging pins `flutter_quill 11.5.1` via a temporary `pubspec_overrides.yaml` because the locked 11.5.0 release does not implement the Flutter 3.44+ `TextInputClient.onFocusReceived` API. With that compatibility pin, the pinned suite reports **142 passed, 9 failed**: seven findings/repository tests access `DatabaseHelper` before `AppPathsService.initialize()`; one clipboard widget test mocks Flutter's platform clipboard channel while the implementation uses `SuperClipboard`; and one app smoke test builds the widget without running app-path initialization.
+- These upstream failures are not skipped or counted as passing. No source code is copied from PenPeeper; independent VibeSec implementations continue to use their own tests. Any future upstream source reuse requires the relevant source/license review and tests to pass.
+
 
 ## Staged test gates
 

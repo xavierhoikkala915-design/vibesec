@@ -45,12 +45,12 @@
 | Keyword/category search across services, findings, CVEs, and assets | Foundation added: finding keyword/tag filters in API and UI; cross-entity category search still planned |
 | Move assets between engagements | Foundation added: move API also moves linked findings, notes, and scan history |
 | Manual finding-to-CVE association | Foundation added |
-| Engagement notes and evidence attachments | Foundation added on staging: bounded 5 MB files, safe generated storage names, SHA-256 integrity checks, engagement-scoped read/delete APIs, desktop attach/download/delete controls; attachment metadata follows asset moves |
-| Import third-party scan results | Foundation added: Nmap XML, normalized JSON, and CSV |
+| Engagement notes and evidence attachments | Foundation added on staging: bounded 5 MB files, safe generated storage names, SHA-256 integrity checks, engagement-scoped APIs, desktop attach/download/delete controls; metadata follows asset moves, encrypted project transfer and guided report indexes |
+| Import third-party scan results | Foundation added on staging: Nmap XML, normalized JSON, CSV, and LLMtary nested `device`/`open_ports` JSON; allowlisted OS/SMB/web observations are retained and credential-like fields discarded |
 | View original/raw scan output | Planned UI integration; bounded scan summaries are stored |
 | Avoid accidentally rerunning the same scan | Foundation added: per-asset/tool/profile cooldown fingerprint |
 | Multiple scan profiles and concurrent scan configuration | Planned; execution concurrency and UI controls remain |
-| Tool connectivity checks and tool-version display | Foundation added: tool-presence inventory exposed in desktop and Web Studio; direct connectivity/version checks remain planned |
+| Tool connectivity checks and tool-version display | Foundation added on staging: desktop inventory detects 24 local security/development utilities using fixed version/help-only arguments; no install or target scan is performed by inventory |
 | Tool installation guidance and user-approved install commands | Planned; no silent package installation |
 | Ten themes / appearance presets | Planned; existing VibeSec appearance settings must be preserved |
 | Telnet client | Adapted: bounded, read-only connection/banner inspection first; no unrestricted interactive shell |
@@ -121,7 +121,7 @@ The tool manager must detect availability, show purpose/version, test connectivi
 | CVSS severity and business-risk prioritization | Foundation added: CVSS/severity plus confidence triage score; business-context weighting remains planned |
 | AI executive summary | Foundation added: explicit user-triggered summary through existing configured AI bridge; output is a draft requiring review |
 | AI evidence examination, suggested verification steps, and remediation recommendations | Foundation added on staging: explicit-share per-finding AI review with secret-pattern redaction, untrusted-evidence handling, non-exploitative checks, and mandatory human review |
-| Guided report sections and templates | Foundation added: configurable Executive Summary, Methodology, Remediation Roadmap, Risk Summary, Technical Findings and supporting standard sections; richer template designer remains planned |
+| Guided report sections and templates | Foundation added: configurable Executive Summary, Methodology, Remediation Roadmap, Risk Summary, Technical Findings, and Evidence Attachments metadata index in Markdown/HTML/JSON/PDF; richer template designer remains planned |
 | Editable report builder | Planned |
 | Custom summary graphics and charts | Planned |
 | Encrypted project export/import | Foundation added: desktop UI and API integrated; versioned AES-256-GCM/PBKDF2 bundles strip secret fields and preserve assets, findings, notes, scan history, and integrity-checked evidence attachments (5 MB evidence cap) |
