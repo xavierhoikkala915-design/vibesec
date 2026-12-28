@@ -1783,6 +1783,17 @@ class EngagementStudioPage(WorkspacePage):
         evidence_row.addWidget(self.evidence_download_button)
         evidence_row.addWidget(self.evidence_delete_button)
         root.addLayout(evidence_row)
+        root.addWidget(self.muted("Link new attachments to a specific asset and/or finding (or leave both at engagement level)."))
+        evidence_link_row = QHBoxLayout()
+        self.evidence_asset = QComboBox()
+        self.evidence_asset.addItem("Engagement-level · no asset link", "")
+        self.evidence_finding = QComboBox()
+        self.evidence_finding.addItem("Engagement-level · no finding link", "")
+        evidence_link_row.addWidget(QLabel("Link to asset"))
+        evidence_link_row.addWidget(self.evidence_asset, 1)
+        evidence_link_row.addWidget(QLabel("Link to finding"))
+        evidence_link_row.addWidget(self.evidence_finding, 1)
+        root.addLayout(evidence_link_row)
         self._evidence_rows: dict[str, dict] = {}
         self._download_workers: set[DownloadWorker] = set()
 
@@ -2080,7 +2091,8 @@ class EngagementStudioPage(WorkspacePage):
         if not self.confirm(
             self,
             "Attach evidence",
-            f"Attach this file to the selected engagement?\n\n{file_path.name}\n{len(raw):,} bytes\n\n"
+            f"Attach this file to the selected engagement?\n\n{file_path.name}\n{len(raw):,} bytes\n"
+            f"Asset link: {self.evidence_asset.currentText()}\nFinding link: {self.evidence_finding.currentText()}\n\n"
             "The file will be stored locally. Do not attach passwords, API keys, session tokens, or unnecessary personal data.",
         ):
             return
@@ -2088,6 +2100,8 @@ class EngagementStudioPage(WorkspacePage):
             "engagement_id": engagement_id,
             "filename": file_path.name,
             "data_b64": self._base64.b64encode(raw).decode("ascii"),
+            "asset_id": str(self.evidence_asset.currentData() or ""),
+            "finding_id": str(self.evidence_finding.currentData() or ""),
             "description": "Evidence attached from VibeSec Engagement Studio.",
         }
         self.evidence_attach_button.setEnabled(False)
@@ -2219,7 +2233,7 @@ class EngagementStudioPage(WorkspacePage):
         from urllib.parse import quote
         encoded = quote(engagement_id, safe="")
         self.api("GET", "/api/v42/findings?engagement_id=" + encoded,
-                 success=lambda result: self._render_engagement_data(result.get("findings", []), self._last_assets, []),
+                 success=self._findings_loaded,
                  failure=lambda err: self.status.setText("Could not load findings: " + err))
         self.api("GET", "/api/v42/scans?engagement_id=" + encoded,
                  success=lambda result: self._render_engagement_data(
@@ -2228,19 +2242,53 @@ class EngagementStudioPage(WorkspacePage):
                  failure=lambda err: self.status.setText("Could not load scans: " + err))
         self._last_findings = []
 
+    def _findings_loaded(self, result: dict) -> None:
+        findings = result.get("findings", [])
+        self._last_findings = findings if isinstance(findings, list) else []
+        self._set_evidence_link_options(self._last_assets, self._last_findings)
+        self._render_engagement_data(self._last_findings, self._last_assets, [])
+
+    def _set_evidence_link_options(self, assets: list, findings: list) -> None:
+        selected_asset = str(self.evidence_asset.currentData() or "")
+        selected_finding = str(self.evidence_finding.currentData() or "")
+        self.evidence_asset.clear()
+        self.evidence_asset.addItem("Engagement-level · no asset link", "")
+        for item in assets:
+            if not isinstance(item, dict) or not item.get("id"):
+                continue
+            label = str(item.get("label") or item.get("address") or "Asset")
+            asset_type = str(item.get("asset_type") or "asset")
+            self.evidence_asset.addItem(f"{label} · {asset_type}", str(item["id"]))
+        self.evidence_finding.clear()
+        self.evidence_finding.addItem("Engagement-level · no finding link", "")
+        for item in findings:
+            if not isinstance(item, dict) or not item.get("id"):
+                continue
+            severity = str(item.get("severity") or "info").upper()
+            title = str(item.get("title") or "Untitled finding")
+            self.evidence_finding.addItem(f"[{severity}] {title}", str(item["id"]))
+        if selected_asset:
+            index = self.evidence_asset.findData(selected_asset)
+            if index >= 0:
+                self.evidence_asset.setCurrentIndex(index)
+        if selected_finding:
+            index = self.evidence_finding.findData(selected_finding)
+            if index >= 0:
+                self.evidence_finding.setCurrentIndex(index)
+
     def _render_engagement_data(self, findings: list, assets: list, scans: list) -> None:
         if findings:
             self._last_findings = findings
         rows = ["ASSETS"]
         rows.extend(
-            f"{item.get('icon', '📄')} {item.get('label') or item.get('address')} · {item.get('asset_type')} · {item.get('address')}"
+            f"{item.get('icon', '📄')} {item.get('label') or item.get('address')} · {item.get('asset_type')} · {item.get('address')} · ID {item.get('id')}"
             for item in assets
         )
         if not assets:
             rows.append("No assets recorded.")
         rows.extend(["", "FINDINGS"])
         rows.extend(
-            f"[{str(item.get('severity', 'info')).upper()}] {item.get('title')} · {item.get('status')} · CVSS {item.get('cvss') or 'N/A'} · {item.get('cve_id') or 'No CVE'}"
+            f"[{str(item.get('severity', 'info')).upper()}] {item.get('title')} · {item.get('status')} · CVSS {item.get('cvss') or 'N/A'} · {item.get('cve_id') or 'No CVE'} · ID {item.get('id')}"
             for item in (findings or getattr(self, "_last_findings", []))
         )
         if not findings and not getattr(self, "_last_findings", []):
