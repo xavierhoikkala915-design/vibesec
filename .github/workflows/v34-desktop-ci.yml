@@ -126,6 +126,15 @@ jobs:
         with:
           channel: stable
           cache: true
+      - name: Normalize stale LLMtary test package imports (temporary CI checkout only)
+        if: matrix.name == 'LLMtary'
+        working-directory: ${{ matrix.directory }}
+        run: |
+          find test -type f -name '*.dart' -print0 | xargs -0 -r sed -i 's/package:penexecuter\\//package:llmtary\\//g'
+      - name: Upgrade PenPeeper Flutter Quill for current Flutter API (temporary CI checkout only)
+        if: matrix.name == 'PenPeeper'
+        working-directory: ${{ matrix.directory }}
+        run: flutter pub upgrade flutter_quill
       - name: Resolve upstream dependencies
         working-directory: ${{ matrix.directory }}
         run: flutter pub get

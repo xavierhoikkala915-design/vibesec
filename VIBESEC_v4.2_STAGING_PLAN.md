@@ -24,6 +24,14 @@ Upstream branches may move. Do not silently update these pins; review the diff, 
 5. Both upstream projects use Flutter/Dart, while VibeSec's existing desktop/web implementation is Python/PySide6 and web UI. Do not paste incompatible Flutter UI or database code into the Python application. Port logic behind explicit adapters, or run a genuinely separate component only where the architecture and licensing permit it.
 6. Keep current VibeSec data, configuration, provider-key paths, and existing workspaces backward compatible. Tests must use temporary databases and isolated test data.
 
+## Baseline test findings
+
+The first unmodified upstream run on the pinned commits completed the VibeSec desktop checks successfully, but exposed upstream test/dependency failures:
+
+- **LLMtary:** several tests could not compile because test files still import `package:penexecuter/...`, while the current `pubspec.yaml` declares the package as `llmtary`. Staging CI rewrites that stale package prefix in its temporary checkout only. No upstream files are changed.
+- **PenPeeper:** the initial run reported **133 tests passed and 11 failed**. Seven failures were caused by findings tests accessing `DatabaseHelper` before `AppPathsService.initialize()`; one clipboard widget test expected a `Copied!` widget that was not present; and dependency compilation failed because locked `flutter_quill 11.5.0` does not implement Flutter's `TextInputClient.onFocusReceived` method. The `flutter_quill` 11.5.1 changelog records the required implementation for Flutter 3.44+. Staging CI upgrades this dependency in its temporary checkout only, without changing the PenPeeper source or lockfile in its repository.
+- These failures are upstream baseline issues, not regressions from VibeSec changes. They remain visible in the CI logs and must not be silently treated as passing. Any source reuse requires the relevant tests to pass; known upstream test-harness defects must be documented and independently tested before a feature is considered integrated.
+
 ## Staged test gates
 
 ### Gate 0 — Reproducible baseline
