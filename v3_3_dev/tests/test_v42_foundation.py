@@ -32,6 +32,60 @@ class FakeExecutor:
 
 
 class VibeSec42FoundationTests(unittest.TestCase):
+
+    def test_evidence_attachments_are_bounded_integrity_checked_and_scoped(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = EngagementStore(Path(tmp) / "engagements.db")
+            first = store.create_engagement("Evidence Lab")
+            other = store.create_engagement("Other Lab")
+            asset = store.add_asset(first["id"], "https://lab.example", "web_app")
+            finding = store.add_finding({
+                "engagement_id": first["id"],
+                "asset_id": asset["id"],
+                "title": "Evidence-backed finding",
+                "severity": "low",
+            })
+            content = b"example screenshot evidence bytes"
+            attachment = store.add_evidence_attachment(
+                first["id"],
+                "../capture.PNG",
+                content,
+                asset_id=asset["id"],
+                finding_id=finding["id"],
+                description="Captured response evidence",
+            )
+            self.assertEqual(attachment["filename"], "capture.PNG")
+            self.assertEqual(attachment["size_bytes"], len(content))
+            self.assertNotIn("storage_name", attachment)
+            listed = store.list_evidence_attachments(first["id"], finding_id=finding["id"])
+            self.assertEqual([row["id"] for row in listed], [attachment["id"]])
+            self.assertEqual(store.list_evidence_attachments(other["id"]), [])
+            self.assertIsNone(store.read_evidence_attachment(other["id"], attachment["id"]))
+            metadata, restored = store.read_evidence_attachment(first["id"], attachment["id"])
+            self.assertEqual(restored, content)
+            self.assertEqual(metadata["sha256"], attachment["sha256"])
+            with self.assertRaises(ValueError):
+                store.add_evidence_attachment(first["id"], "payload.exe", b"not executable")
+            with self.assertRaises(ValueError):
+                store.add_evidence_attachment(first["id"], "note.txt", b"data", media_type="application/pdf")
+            with self.assertRaises(ValueError):
+                store.add_evidence_attachment(first["id"], "empty.txt", b"")
+            self.assertTrue(store.delete_evidence_attachment(first["id"], attachment["id"]))
+            self.assertFalse(store.delete_evidence_attachment(first["id"], attachment["id"]))
+            self.assertEqual(store.list_evidence_attachments(first["id"]), [])
+
+    def test_evidence_file_tampering_is_detected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = EngagementStore(Path(tmp) / "engagements.db")
+            engagement = store.create_engagement("Evidence Integrity")
+            attachment = store.add_evidence_attachment(
+                engagement["id"], "proof.txt", b"original evidence"
+            )
+            evidence_path = store._evidence_path(attachment["id"] + ".txt")
+            evidence_path.write_bytes(b"modified evidence")
+            with self.assertRaisesRegex(ValueError, "integrity"):
+                store.read_evidence_attachment(engagement["id"], attachment["id"])
+
     def test_normalize_target_creates_exact_origin(self):
         self.assertEqual(normalize_target("HTTPS://Example.COM/")[1], "https://example.com")
         self.assertEqual(normalize_target("127.0.0.1:8443")[1], "https://127.0.0.1:8443")
@@ -235,10 +289,16 @@ class VibeSec42FoundationTests(unittest.TestCase):
             note = store.add_note(first["id"], "Evidence note", "Observed banner", asset["id"])
             scan = store.begin_scan(first["id"], asset["id"], "nmap", "top20")
             self.assertTrue(scan["started"])
+            evidence = store.add_evidence_attachment(
+                first["id"], "banner.txt", b"SSH-2.0-test", asset_id=asset["id"], finding_id=finding["id"]
+            )
             self.assertTrue(store.move_asset(asset["id"], second["id"]))
             self.assertEqual(store.search_findings(second["id"])[0]["id"], finding["id"])
             self.assertEqual(store.list_notes(second["id"])[0]["id"], note["id"])
             self.assertEqual(store.list_scans(second["id"])[0]["id"], scan["id"])
+            moved_evidence = store.list_evidence_attachments(second["id"])
+            self.assertEqual([row["id"] for row in moved_evidence], [evidence["id"]])
+            self.assertEqual(store.list_evidence_attachments(first["id"]), [])
             self.assertEqual(store.search_findings(first["id"]), [])
 
 
