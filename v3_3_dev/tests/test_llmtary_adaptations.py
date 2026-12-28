@@ -82,6 +82,9 @@ class LLMtaryAdaptationTests(unittest.TestCase):
         self.assertFalse(has_ipv6_evidence({"address": "192.0.2.20"}))
         self.assertFalse(has_snmp_evidence({"banner": "ordinary web server"}))
         self.assertFalse(has_ajp_evidence({"banner": "ordinary HTTP server"}))
+        self.assertTrue(has_snmp_evidence({"banner": "SNMPv3 agent"}))
+        self.assertTrue(has_ajp_evidence({"banner": "AJP/1.3 connector"}))
+        self.assertTrue(has_active_directory_indicators({"hostname": "dc01.corp"}))
 
     def test_ip_classification_does_not_treat_domain_as_ip(self):
         self.assertEqual(classify_target_ip("192.168.1.10"), "internal_or_lab")

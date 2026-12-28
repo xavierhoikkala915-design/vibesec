@@ -238,9 +238,10 @@ def has_active_directory_indicators(asset: dict[str, Any]) -> bool:
     text = " ".join(_collect_observation_strings(asset)).lower()
     if "windows" in text and isinstance(smb_rows, list) and bool(smb_rows):
         return True
-    hostnames = [value.lower() for value in _collect_observation_strings(asset)]
+    hostnames = [value.strip().lower().rstrip(".") for value in _collect_observation_strings(asset)]
     return any(
-        re.search(r"(?:^|[.\\s])[^.\\s]+(?:\\.local|\\.corp|\\.internal|\\.ad|\\.lan)$", host)
+        not any(char in host for char in ("/", ":", " "))
+        and host.endswith((".local", ".corp", ".internal", ".ad", ".lan"))
         for host in hostnames
     )
 
@@ -266,8 +267,7 @@ def has_snmp_evidence(asset: dict[str, Any]) -> bool:
         return False
     if _observed_ports(asset).intersection({161, 162}):
         return True
-    return any(re.search(r"\\bsnmp\\b", value, re.IGNORECASE)
-               for value in _collect_observation_strings(asset))
+    return any("snmp" in value.lower() for value in _collect_observation_strings(asset))
 
 
 def has_ajp_evidence(asset: dict[str, Any]) -> bool:
@@ -276,8 +276,7 @@ def has_ajp_evidence(asset: dict[str, Any]) -> bool:
         return False
     if 8009 in _observed_ports(asset):
         return True
-    return any(re.search(r"\\bajp(?:13)?\\b", value, re.IGNORECASE)
-               for value in _collect_observation_strings(asset))
+    return any("ajp" in value.lower() for value in _collect_observation_strings(asset))
 
 
 def device_evidence_indicators(asset: dict[str, Any]) -> dict[str, Any]:
