@@ -1,0 +1,387 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#07111f">
+  <meta name="description" content="VibeSec AI Studio is a local-first, open-source AI-assisted security and development workstation for Linux desktops and Chromebooks.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="VibeSec AI Studio — Build. Test. Secure.">
+  <meta property="og:description" content="A local-first, open-source AI-assisted security and development workstation.">
+  <meta property="og:url" content="https://vibesec-official.pages.dev/">
+  <link rel="canonical" href="https://vibesec-official.pages.dev/">
+  <title>VibeSec AI Studio — Build. Test. Secure.</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #07111f;
+      --panel: #0d1a2b;
+      --panel-2: #102238;
+      --line: #223b56;
+      --text: #edf5ff;
+      --muted: #9aacc2;
+      --cyan: #54d5f5;
+      --blue: #5898ff;
+      --green: #4ce0b2;
+      --amber: #ffc86b;
+      --radius: 22px;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      min-width: 320px;
+      color: var(--text);
+      background:
+        radial-gradient(ellipse at 75% -12%, #17436c 0, transparent 42%),
+        radial-gradient(ellipse at 0% 50%, #0b3450 0, transparent 34%),
+        var(--bg);
+      line-height: 1.6;
+    }
+    a { color: inherit; }
+    a:focus-visible, button:focus-visible { outline: 3px solid var(--cyan); outline-offset: 3px; }
+    .wrap { width: min(1120px, calc(100% - 40px)); margin: 0 auto; }
+    .topbar {
+      position: sticky; top: 0; z-index: 10;
+      border-bottom: 1px solid #24394f; background: #07111fe8;
+      backdrop-filter: blur(14px);
+    }
+    .nav { display:flex; align-items:center; justify-content:space-between; min-height:72px; gap:20px; }
+    .brand { display:flex; align-items:center; gap:11px; text-decoration:none; font-size:17px; font-weight:850; letter-spacing:-.03em; }
+    .brandmark {
+      display:grid; place-items:center; width:36px; height:36px; border-radius:12px;
+      color:#06121e; font-size:19px; background:linear-gradient(145deg,var(--cyan),#6c8cff);
+      box-shadow:0 5px 26px #36c6f52e;
+    }
+    .brand small { display:block; color:var(--muted); font-size:10px; font-weight:700; letter-spacing:.15em; text-transform:uppercase; }
+    .navlinks { display:flex; align-items:center; gap:22px; color:#c6d7e9; font-size:13px; font-weight:650; }
+    .navlinks a { text-decoration:none; }
+    .navlinks a:hover { color:var(--cyan); }
+    .button {
+      display:inline-flex; align-items:center; justify-content:center; gap:9px;
+      border:1px solid #2e668c; border-radius:12px; padding:12px 17px;
+      background:linear-gradient(120deg,#087ca9,#3957bf); color:white;
+      text-decoration:none; font-weight:800; font-size:14px;
+      box-shadow:0 8px 28px #147ab42b; transition:transform .15s ease,border-color .15s ease;
+    }
+    .button:hover { transform:translateY(-2px); border-color:var(--cyan); }
+    .button.secondary { background:#12253a; border-color:#34516e; box-shadow:none; color:#dcecff; }
+    .button.soft { background:transparent; border-color:#35516b; box-shadow:none; color:#dcecff; }
+    .button.disabled { color:#91a2b7; background:#142235; border-color:#2a4058; box-shadow:none; cursor:not-allowed; }
+    .hero { padding:86px 0 54px; text-align:center; }
+    .eyebrow {
+      display:inline-flex; align-items:center; gap:8px; padding:6px 11px; border:1px solid #24516c;
+      border-radius:999px; color:#9fe8fa; background:#0b273b; font-size:11px; font-weight:800;
+      letter-spacing:.12em; text-transform:uppercase;
+    }
+    .eyebrow:before { content:""; width:7px; height:7px; border-radius:50%; background:var(--green); box-shadow:0 0 12px var(--green); }
+    h1 { max-width:860px; margin:22px auto 16px; font-size:clamp(42px,7vw,76px); line-height:1.02; letter-spacing:-.065em; }
+    .gradient { color:transparent; background:linear-gradient(100deg,#68e1f6,#7aa7ff 58%,#ba9bff); background-clip:text; -webkit-background-clip:text; }
+    .hero p { max-width:690px; margin:0 auto; color:#b2c4d8; font-size:clamp(16px,2vw,19px); }
+    .hero-actions { display:flex; flex-wrap:wrap; justify-content:center; gap:12px; margin:28px 0 16px; }
+    .hero-note { color:#8196ad; font-size:12px; }
+    .trust-row { display:flex; flex-wrap:wrap; justify-content:center; gap:9px; margin-top:31px; }
+    .trust-row span { padding:7px 11px; border:1px solid #203b54; border-radius:999px; color:#b4c9de; background:#0c1b2b; font-size:11px; font-weight:700; }
+    .sponsor-area { padding:0 0 34px; }
+    .ad-slot {
+      display:none; min-height:78px; padding:12px; border:1px solid #28445e; border-radius:16px;
+      background:#0a1828; text-align:center;
+    }
+    .ad-slot.visible { display:block; }
+    .ad-label { margin-bottom:5px; color:#8098b1; font-size:9px; font-weight:800; letter-spacing:.16em; text-transform:uppercase; }
+    .direct-sponsor { display:none; padding:15px 18px; border:1px solid #34506a; border-radius:16px; background:#0b1b2c; }
+    .direct-sponsor.visible { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; }
+    .direct-sponsor p { margin:3px 0 0; color:var(--muted); font-size:13px; }
+    section { padding:58px 0; }
+    .section-head { max-width:680px; margin:0 auto 27px; text-align:center; }
+    .kicker { color:var(--cyan); font-size:11px; font-weight:850; text-transform:uppercase; letter-spacing:.17em; }
+    h2 { margin:8px 0 10px; font-size:clamp(28px,4vw,42px); letter-spacing:-.045em; line-height:1.13; }
+    .section-head p { color:var(--muted); margin:0; }
+    .cards { display:grid; grid-template-columns:repeat(3,1fr); gap:15px; }
+    .card {
+      min-height:205px; padding:23px; border:1px solid var(--line); border-radius:var(--radius);
+      background:linear-gradient(155deg,#12243a,#0b1726); box-shadow:0 18px 50px #00000020;
+    }
+    .icon {
+      display:grid; place-items:center; width:42px; height:42px; margin-bottom:15px;
+      border:1px solid #315b79; border-radius:13px; color:var(--cyan); background:#102d43; font-size:20px;
+    }
+    .card h3 { margin:0 0 7px; font-size:17px; }
+    .card p { margin:0; color:var(--muted); font-size:13px; }
+    .feature-grid { display:grid; grid-template-columns:repeat(2,1fr); gap:14px; }
+    .feature { display:flex; gap:14px; padding:20px; border:1px solid var(--line); border-radius:17px; background:#0d1c2d; }
+    .feature .icon { flex:0 0 40px; width:40px; height:40px; margin:0; }
+    .feature h3 { margin:0 0 5px; font-size:15px; }
+    .feature p { margin:0; color:var(--muted); font-size:13px; }
+    .support-panel {
+      display:grid; grid-template-columns:1.15fr .85fr; gap:25px; align-items:center;
+      padding:34px; border:1px solid #315774; border-radius:26px;
+      background:radial-gradient(circle at 90% 10%,#20466b 0,transparent 42%),linear-gradient(130deg,#102a40,#111b36);
+    }
+    .support-panel h2 { margin-top:7px; }
+    .support-panel p { color:#b1c3d7; }
+    .support-options { display:grid; gap:11px; }
+    .support-option { padding:17px; border:1px solid #3a5874; border-radius:15px; background:#0919299c; }
+    .support-option strong { display:block; margin-bottom:3px; }
+    .support-option small { display:block; color:var(--muted); margin-bottom:12px; }
+    .support-option .button { width:100%; }
+    .fineprint { color:#8194aa; font-size:11px; margin-top:12px; }
+    .notice { display:none; margin-top:12px; padding:10px 12px; border:1px solid #735c31; border-radius:12px; color:#f6d99b; background:#2a2112; font-size:12px; }
+    .notice.visible { display:block; }
+    .cta { text-align:center; padding:53px 25px; border:1px solid #254764; border-radius:24px; background:linear-gradient(120deg,#102941,#172348); }
+    .cta p { color:#b5c7d9; max-width:620px; margin:0 auto 20px; }
+    footer { margin-top:60px; border-top:1px solid #20354a; background:#060e19; }
+    .footer-inner { display:flex; justify-content:space-between; align-items:center; gap:18px; padding:24px 0; color:#8195aa; font-size:12px; }
+    .footer-links { display:flex; flex-wrap:wrap; gap:17px; }
+    .footer-links a { color:#a9bfd5; text-decoration:none; }
+    .footer-links a:hover { color:var(--cyan); }
+    @media (max-width:800px) {
+      .navlinks { gap:12px; font-size:12px; }
+      .navlinks .nav-hide { display:none; }
+      .cards { grid-template-columns:1fr; }
+      .card { min-height:unset; }
+      .support-panel { grid-template-columns:1fr; padding:25px; }
+    }
+    @media (max-width:560px) {
+      .wrap { width:min(100% - 28px,1120px); }
+      .nav { min-height:62px; }
+      .navlinks { gap:10px; }
+      .navlinks .nav-secondary { display:none; }
+      .navlinks .button { padding:9px 11px; font-size:11px; }
+      .hero { padding:66px 0 42px; }
+      .hero-actions { flex-direction:column; align-items:stretch; }
+      .feature-grid { grid-template-columns:1fr; }
+      section { padding:43px 0; }
+      .footer-inner { align-items:flex-start; flex-direction:column; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior:auto; }
+      *, *:before, *:after { transition:none !important; }
+    }
+  </style>
+  <script src="./config.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap nav">
+      <a class="brand" href="#top" aria-label="VibeSec home">
+        <span class="brandmark" aria-hidden="true">V</span>
+        <span>VibeSec AI Studio<small>Build · Test · Secure</small></span>
+      </a>
+      <nav class="navlinks" aria-label="Main navigation">
+        <a class="nav-hide" href="#features">Features</a>
+        <a class="nav-secondary" href="#support">Support</a>
+        <a class="nav-secondary" href="#sponsors">Sponsors</a>
+        <a class="button" href="https://github.com/xavierhoikkala915-design/vibesec" target="_blank" rel="noopener noreferrer">View on GitHub ↗</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <div class="wrap hero">
+      <div class="eyebrow">Open-source security &amp; development</div>
+      <h1>Your workspace.<br><span class="gradient">Your workflow. More control.</span></h1>
+      <p>VibeSec AI Studio brings AI-assisted development and authorized security workflows into a local-first workstation built for Linux desktops and Chromebooks.</p>
+      <div class="hero-actions">
+        <a class="button" href="https://github.com/xavierhoikkala915-design/vibesec" target="_blank" rel="noopener noreferrer">Explore the source code ↗</a>
+        <a class="button secondary" href="#support">Support development ↓</a>
+      </div>
+      <div class="hero-note">Free and open source · GPL-3.0-only · Development preview</div>
+      <div class="trust-row" aria-label="Project highlights">
+        <span>Local-first design</span><span>Human-reviewed actions</span><span>Chromebook &amp; Linux</span><span>Open source</span>
+      </div>
+    </div>
+
+    <div class="wrap sponsor-area" id="sponsors">
+      <div class="ad-slot" id="ethicalads-slot" aria-label="Sponsored placement">
+        <div class="ad-label">Sponsored</div>
+        <div id="ethicalads-placement"></div>
+      </div>
+      <div class="direct-sponsor" id="direct-sponsor" aria-label="Sponsored partner">
+        <div><div class="ad-label">Sponsored partner</div><strong id="sponsor-name"></strong><p id="sponsor-description"></p></div>
+        <a class="button soft" id="sponsor-link" href="#" target="_blank" rel="sponsored noopener noreferrer">Visit sponsor ↗</a>
+      </div>
+    </div>
+
+    <section id="features">
+      <div class="wrap">
+        <div class="section-head">
+          <div class="kicker">One connected workspace</div>
+          <h2>Build, inspect, and improve with confidence.</h2>
+          <p>A growing toolkit for developers and security learners. Review actions, keep target scope explicit, and stay in control of your local environment.</p>
+        </div>
+        <div class="cards">
+          <article class="card">
+            <div class="icon" aria-hidden="true">✦</div>
+            <h3>AI-assisted development</h3>
+            <p>Chat with configured AI providers for coding help, explanations, planning, and workflow assistance. Provider usage may have separate costs.</p>
+          </article>
+          <article class="card">
+            <div class="icon" aria-hidden="true">⌕</div>
+            <h3>Authorized security workflows</h3>
+            <p>Use explicit scope, review-first browser actions, local source audits, and findings that still require human verification.</p>
+          </article>
+          <article class="card">
+            <div class="icon" aria-hidden="true">▣</div>
+            <h3>Desktop and browser tools</h3>
+            <p>Work across the native desktop experience, isolated Browser Lab, projects, reports, JavaScript tools, and more.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="wrap">
+        <div class="section-head">
+          <div class="kicker">Designed with control in mind</div>
+          <h2>Useful tools. Clear boundaries.</h2>
+          <p>VibeSec is built around reviewable workflows instead of pretending an automated result is proof.</p>
+        </div>
+        <div class="feature-grid">
+          <article class="feature">
+            <div class="icon" aria-hidden="true">⌂</div>
+            <div><h3>Local-first architecture</h3><p>Core services are designed to run on your own machine. Configure your own provider credentials locally.</p></div>
+          </article>
+          <article class="feature">
+            <div class="icon" aria-hidden="true">◎</div>
+            <div><h3>Scope-aware testing</h3><p>Use security-testing features only on systems you own or are explicitly authorized to assess.</p></div>
+          </article>
+          <article class="feature">
+            <div class="icon" aria-hidden="true">✓</div>
+            <div><h3>Human review</h3><p>Findings are leads, not guaranteed vulnerabilities. Review evidence and remediation before acting.</p></div>
+          </article>
+          <article class="feature">
+            <div class="icon" aria-hidden="true">⌘</div>
+            <div><h3>Open development</h3><p>Inspect the source, follow changes, report issues, and help improve the project in public.</p></div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="support">
+      <div class="wrap">
+        <div class="support-panel">
+          <div>
+            <div class="kicker">Keep the project moving</div>
+            <h2>VibeSec stays free.<br>Help fund what comes next.</h2>
+            <p>Support helps cover development, testing, documentation, and release work. Contributions are optional; the open-source project remains available to everyone under its license.</p>
+            <div class="fineprint">Payments are handled by Stripe-hosted checkout after the project owner configures the public payment links. VibeSec does not collect or store card details.</div>
+            <div class="notice" id="payment-notice" role="status">Checkout links are not connected yet. The project owner must configure the official payment links before contributions can be accepted.</div>
+          </div>
+          <div class="support-options">
+            <div class="support-option">
+              <strong>One-time supporter</strong>
+              <small>$5 suggested contribution</small>
+              <a class="button disabled" id="support-once" aria-disabled="true" href="#support">Checkout setup pending</a>
+            </div>
+            <div class="support-option">
+              <strong>Monthly supporter</strong>
+              <small>$5 per month suggested contribution</small>
+              <a class="button disabled" id="support-monthly" aria-disabled="true" href="#support">Checkout setup pending</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="wrap cta">
+        <div class="kicker">For developer-focused companies</div>
+        <h2>Put your brand in front of builders.</h2>
+        <p>VibeSec is preparing a limited sponsorship program for relevant developer tools, hosting platforms, and security education. Sponsored placements will be clearly labelled and kept separate from the application itself.</p>
+        <a class="button secondary" id="sponsor-inquiry" href="https://github.com/xavierhoikkala915-design/vibesec" target="_blank" rel="noopener noreferrer">Explore VibeSec on GitHub ↗</a>
+        <div class="fineprint" id="sponsor-contact-note">Direct sponsor inquiries will open once the project owner configures a contact destination.</div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap footer-inner">
+      <div>© <span id="year">2026</span> VibeSec AI Studio · Open source under GPL-3.0-only</div>
+      <div class="footer-links">
+        <a href="https://github.com/xavierhoikkala915-design/vibesec" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="./privacy.html">Privacy</a>
+        <a href="#sponsors">Sponsorships</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      "use strict";
+      var settings = window.VIBESEC_MONETIZATION || {};
+      var year = document.getElementById("year");
+      if (year) year.textContent = String(new Date().getFullYear());
+
+      function validHttpsUrl(value) {
+        if (typeof value !== "string" || !value.trim()) return false;
+        try { return new URL(value).protocol === "https:"; } catch (_) { return false; }
+      }
+
+      function activatePayment(id, value, label) {
+        var link = document.getElementById(id);
+        if (!link) return;
+        if (validHttpsUrl(value) && /^https:\/\/(buy\.stripe\.com|checkout\.stripe\.com)\//i.test(value)) {
+          link.href = value;
+          link.textContent = label;
+          link.classList.remove("disabled");
+          link.removeAttribute("aria-disabled");
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+          link.addEventListener("click", function () {
+            window.dispatchEvent(new CustomEvent("vibesec:checkout-click", { detail: { plan: id } }));
+          });
+        } else {
+          link.addEventListener("click", function (event) {
+            event.preventDefault();
+            var notice = document.getElementById("payment-notice");
+            if (notice) notice.classList.add("visible");
+          });
+        }
+      }
+
+      activatePayment("support-once", settings.stripeOneTimeUrl, "Support with $5 ↗");
+      activatePayment("support-monthly", settings.stripeMonthlyUrl, "Become a monthly supporter ↗");
+
+      var sponsorInquiry = document.getElementById("sponsor-inquiry");
+      var sponsorNote = document.getElementById("sponsor-contact-note");
+      if (sponsorInquiry && validHttpsUrl(settings.sponsorInquiryUrl)) {
+        sponsorInquiry.href = settings.sponsorInquiryUrl;
+        sponsorInquiry.textContent = "Contact us about sponsorship ↗";
+        if (sponsorNote) sponsorNote.hidden = true;
+      }
+
+      var directSponsorReady = !!(
+        settings.sponsorName && settings.sponsorDescription && validHttpsUrl(settings.sponsorUrl)
+      );
+      var publisher = typeof settings.ethicalAdsPublisher === "string"
+        ? settings.ethicalAdsPublisher.trim() : "";
+
+      if (publisher) {
+        var slot = document.getElementById("ethicalads-slot");
+        var placement = document.getElementById("ethicalads-placement");
+        if (slot && placement && !directSponsorReady) {
+          slot.classList.add("visible");
+          var ad = document.createElement("div");
+          ad.setAttribute("data-ea-publisher", publisher);
+          ad.setAttribute("data-ea-type", "text");
+          ad.id = "vibesec-homepage-sponsor";
+          placement.appendChild(ad);
+          var script = document.createElement("script");
+          script.async = true;
+          script.src = "https://media.ethicalads.io/media/client/ethicalads.min.js";
+          document.head.appendChild(script);
+        }
+      } else if (directSponsorReady) {
+        var panel = document.getElementById("direct-sponsor");
+        document.getElementById("sponsor-name").textContent = settings.sponsorName;
+        document.getElementById("sponsor-description").textContent = settings.sponsorDescription;
+        document.getElementById("sponsor-link").href = settings.sponsorUrl;
+        panel.classList.add("visible");
+      }
+    })();
+  </script>
+</body>
+</html>
