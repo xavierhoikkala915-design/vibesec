@@ -1055,8 +1055,11 @@ class V33Handler(BaseHTTPRequestHandler):
                         self.wfile.write((json.dumps(event, ensure_ascii=False) + "\n").encode("utf-8"))
                         self.wfile.flush()
                 except Exception as exc:
-                    self.wfile.write((json.dumps({"type": "error", "error": str(exc)[:1200]}, ensure_ascii=False) + "\n").encode("utf-8"))
-                    self.wfile.flush()
+                    try:
+                        self.wfile.write((json.dumps({"type": "error", "error": str(exc)[:1200]}, ensure_ascii=False) + "\n").encode("utf-8"))
+                        self.wfile.flush()
+                    except (BrokenPipeError, ConnectionResetError):
+                        pass
                 return
             if path == "/api/assistant":
                 prompt = str(data.get("prompt", "")).strip()
