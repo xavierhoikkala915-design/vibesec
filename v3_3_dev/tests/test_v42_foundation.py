@@ -15,6 +15,7 @@ from vibesec_v33.v42.command_engine import (
     redact_output,
 )
 from vibesec_v33.v42.engagement_store import EngagementStore
+from vibesec_v33.store import Store
 
 
 class FakeResult:
@@ -163,6 +164,25 @@ class VibeSec42FoundationTests(unittest.TestCase):
             evidence_path.write_bytes(b"modified evidence")
             with self.assertRaisesRegex(ValueError, "integrity"):
                 store.read_evidence_attachment(engagement["id"], attachment["id"])
+
+
+    def test_store_connection_context_always_closes_on_success_and_failure(self):
+        store = Store()
+        successful_connection = None
+        with store._connect() as connection:
+            successful_connection = connection
+            connection.execute("SELECT 1")
+        with self.assertRaises(sqlite3.ProgrammingError):
+            successful_connection.execute("SELECT 1")
+
+        failed_connection = None
+        with self.assertRaisesRegex(RuntimeError, "rollback sentinel"):
+            with store._connect() as connection:
+                failed_connection = connection
+                connection.execute("SELECT 1")
+                raise RuntimeError("rollback sentinel")
+        with self.assertRaises(sqlite3.ProgrammingError):
+            failed_connection.execute("SELECT 1")
 
     def test_normalize_target_creates_exact_origin(self):
         self.assertEqual(normalize_target("HTTPS://Example.COM/")[1], "https://example.com")
