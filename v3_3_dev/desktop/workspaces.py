@@ -11,7 +11,7 @@ import urllib.request
 from pathlib import Path
 from typing import Callable
 
-from PySide6.QtCore import QThread, QTimer, Signal, Slot, QUrl
+from PySide6.QtCore import QThread, QTimer, Signal, Slot, QUrl, QByteArray, QBuffer, QIODevice, Qt
 from PySide6.QtGui import QDesktopServices, QTextCursor
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QFileDialog, QFormLayout, QFrame,
@@ -279,6 +279,9 @@ class AIStudioPage(WorkspacePage):
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         self.history: list[dict[str, str]] = []
+        self._screen_context_enabled = False
+        self._last_prompt = ""
+        self._last_reply = ""
         root = QVBoxLayout(self)
         root.addWidget(self.muted("VIBESEC CHAT · Ask coding questions, analyze data, explain errors, plan authorized security work, or compare AI Council perspectives. Chat connects directly to the AI bridge; the Built-in Browser does not need to be running."))
         bridge_row = QHBoxLayout()
@@ -316,6 +319,11 @@ class AIStudioPage(WorkspacePage):
         self.provider.addItem("OpenRouter", "openrouter")
         self.provider.addItem("AI Council", "council")
         mode_row.addWidget(self.provider, 1)
+        self.screen_context_button = QPushButton("Screen context: OFF")
+        self.screen_context_button.setCheckable(True)
+        self.screen_context_button.setToolTip("When enabled, capture the primary display only when you send a message. Off by default.")
+        self.screen_context_button.toggled.connect(self._set_screen_context)
+        mode_row.addWidget(self.screen_context_button)
         self.send_button = QPushButton("Send to AI")
         self.send_button.setObjectName("primaryButton")
         self.send_button.clicked.connect(self.send_prompt)
@@ -323,6 +331,14 @@ class AIStudioPage(WorkspacePage):
         self.new_chat_button = QPushButton("New Chat")
         self.new_chat_button.clicked.connect(self.new_chat)
         mode_row.addWidget(self.new_chat_button)
+        self.copy_reply_button = QPushButton("Copy reply")
+        self.copy_reply_button.setEnabled(False)
+        self.copy_reply_button.clicked.connect(self.copy_last_reply)
+        mode_row.addWidget(self.copy_reply_button)
+        self.regenerate_button = QPushButton("Regenerate")
+        self.regenerate_button.setEnabled(False)
+        self.regenerate_button.clicked.connect(self.regenerate_last_reply)
+        mode_row.addWidget(self.regenerate_button)
         root.addLayout(mode_row)
         root.addWidget(self.heading("Conversation"))
         self.conversation = self.output_box("AI replies will appear here.")
@@ -361,8 +377,56 @@ class AIStudioPage(WorkspacePage):
         else:
             self.bridge_status.setText("AI bridge controls are not connected to Desktop yet.")
 
-    def send_prompt(self) -> None:
-        prompt = self.prompt.toPlainText().strip()
+    def _set_screen_context(self, enabled: bool) -> None:
+        self._screen_context_enabled = bool(enabled)
+        self.screen_context_button.setText("Screen context: ON" if enabled else "Screen context: OFF")
+        if enabled:
+            self.status.setText("Screen context enabled. The primary display is captured only when you send a message.")
+        else:
+            self.status.setText("Screen context off. No screen image will be captured or sent.")
+
+    @staticmethod
+    def _capture_primary_screen_b64() -> str:
+        screen = QApplication.primaryScreen()
+        if screen is None:
+            raise RuntimeError("No primary display is available for screen capture.")
+        pixmap = screen.grabWindow(0)
+        if pixmap.isNull():
+            raise RuntimeError("The primary display could not be captured.")
+        pixmap = pixmap.scaled(
+            1280, 1280,
+            Qt.AspectRatioMode.KeepAspectRatio,
+            Qt.TransformationMode.SmoothTransformation,
+        )
+        for quality in (65, 55):
+            encoded = QByteArray()
+            buffer = QBuffer(encoded)
+            if not buffer.open(QIODevice.OpenModeFlag.WriteOnly):
+                raise RuntimeError("Could not prepare the screen image.")
+            saved = pixmap.save(buffer, "JPEG", quality)
+            buffer.close()
+            if not saved:
+                raise RuntimeError("Could not encode the screen image.")
+            if len(encoded) <= 500_000:
+                return bytes(encoded.toBase64()).decode("ascii")
+            pixmap = pixmap.scaled(
+                960, 960,
+                Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation,
+            )
+        raise RuntimeError("Screen image is too large for the local AI request. Reduce display resolution and try again.")
+
+    def copy_last_reply(self) -> None:
+        if self._last_reply:
+            QApplication.clipboard().setText(self._last_reply)
+            self.status.setText("Latest AI reply copied.")
+
+    def regenerate_last_reply(self) -> None:
+        if self._last_prompt:
+            self.send_prompt(self._last_prompt, regenerate=True)
+
+    def send_prompt(self, prompt_override: str | None = None, regenerate: bool = False) -> None:
+        prompt = (prompt_override if prompt_override is not None else self.prompt.toPlainText()).strip()
         if not prompt:
             self.status.setText("Enter a message first.")
             return
@@ -373,14 +437,26 @@ class AIStudioPage(WorkspacePage):
         provider = str(self.provider.currentData() or "auto")
         if provider == "council":
             mode = "council"
+        image_b64 = None
+        if self._screen_context_enabled:
+            self.status.setText("Capturing primary display for this message…")
+            try:
+                image_b64 = self._capture_primary_screen_b64()
+            except Exception as exc:
+                self.status.setText("Screen capture failed: " + str(exc))
+                return
         self._stream_prompt = prompt
+        self._stream_history = list(self.history[:-2] if regenerate else self.history[-10:])
         self._stream_parts = []
         self.send_button.setEnabled(False)
-        self.status.setText("Connecting to AI…")
-        self.conversation.appendPlainText(f"You:\n{prompt}\n\nVibeSec (connecting…):")
+        self.status.setText("Connecting to AI…" if not image_b64 else "Sending screen context to AI…")
+        if regenerate:
+            self.conversation.appendPlainText("\\nVibeSec (regenerating…):")
+        else:
+            self.conversation.appendPlainText(f"You:\\n{prompt}\\n\\nVibeSec (connecting…):")
         worker = AIStreamWorker({
             "prompt": prompt, "mode": mode, "provider": provider,
-            "history": self.history[-10:], "context": ""
+            "history": self._stream_history[-10:], "context": "", "image_b64": image_b64,
         })
         self._stream_worker = worker
         worker.meta.connect(self._stream_meta)
@@ -402,11 +478,15 @@ class AIStudioPage(WorkspacePage):
         self.conversation.ensureCursorVisible()
 
     def _stream_complete(self, reply: str, provider: str) -> None:
-        self.history.extend([
+        self.history = self._stream_history + [
             {"role": "user", "text": self._stream_prompt},
             {"role": "ai", "text": reply},
-        ])
+        ]
         self.history = self.history[-12:]
+        self._last_prompt = self._stream_prompt
+        self._last_reply = reply
+        self.copy_reply_button.setEnabled(True)
+        self.regenerate_button.setEnabled(True)
         cursor = self.conversation.textCursor()
         cursor.movePosition(QTextCursor.MoveOperation.End)
         cursor.insertText("\n\n" + ("—" * 48) + "\n\n")
@@ -434,6 +514,10 @@ class AIStudioPage(WorkspacePage):
 
     def new_chat(self) -> None:
         self.history.clear()
+        self._last_prompt = ""
+        self._last_reply = ""
+        self.copy_reply_button.setEnabled(False)
+        self.regenerate_button.setEnabled(False)
         self.conversation.clear()
         self.status.setText("New conversation started. Saved v3.2 history is not deleted.")
 
