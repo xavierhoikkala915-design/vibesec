@@ -170,7 +170,7 @@ class DesktopShellStaticTests(unittest.TestCase):
 
     def test_dashboard_reports_each_browser_connection_separately(self):
         source = DESKTOP_APP.read_text(encoding="utf-8")
-        self.assertIn('self._get_json(APP_URL + "/api/extension/context")', source)
+        self.assertIn('_request_json(APP_URL + "/api/extension/context"', source)
         self.assertIn('self.browser_card.update_value("Running"', source)
         self.assertIn('self.chrome_card.update_value("Attached"', source)
         self.assertIn('self.chrome_card.update_value("Not attached"', source)
