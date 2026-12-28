@@ -188,6 +188,10 @@ class VibeSec42FoundationTests(unittest.TestCase):
         ]
         result = analyze_engagement(assets, findings)
         self.assertEqual(result["phase_one"]["open_service_count"], 2)
+        self.assertEqual(result["phase_one"]["assets"][0]["device_classification"]["device_type"], "database_server")
+        review = result["phase_one"]["assets"][0]["device_review_focus"]
+        self.assertEqual(review["device_type"], "database_server")
+        self.assertEqual(review["automation"], "manual_review_only")
         self.assertEqual(result["deduplication"]["duplicate_count"], 1)
         self.assertEqual(len(result["attack_chains"]), 1)
         self.assertEqual(result["phase_two"]["status"], "not_requested")
