@@ -70,8 +70,8 @@ class DesktopShellStaticTests(unittest.TestCase):
     def test_desktop_uses_correct_v32_health_endpoint(self):
         app = DESKTOP_APP.read_text(encoding="utf-8")
         self.assertIn('V32_HEALTH_URL = "http://127.0.0.1:8888/api/health"', app)
-        self.assertIn("self._get_json(V32_HEALTH_URL)", app)
-        self.assertNotIn('self._get_json("http://127.0.0.1:8888/health")', app)
+        self.assertIn("_request_json(V32_HEALTH_URL", app)
+        self.assertNotIn('_request_json("http://127.0.0.1:8888/health")', app)
 
     def test_expected_client_disconnects_do_not_spam_broken_pipe_tracebacks(self):
         server = SERVER.read_text(encoding="utf-8")
@@ -98,10 +98,45 @@ class DesktopShellStaticTests(unittest.TestCase):
             self.assertIn(endpoint, source)
         for control in ("Launch Built-in Browser", "+ New Tab", "Refresh Tabs", "Close Tab", "Navigate"):
             self.assertIn(control, source)
-        self.assertIn('self.browser_lab_page = self.workspace_pages["Built-in Browser"]', source)
+        self.assertIn("self.browser_lab_page = None", source)
+        self.assertIn("self.workspace_factories", source)
+        self.assertIn("old_page = self.stack.widget(target_index)", source)
+        self.assertIn("self.stack.removeWidget(old_page)", source)
+        self.assertIn("self.stack.insertWidget(target_index, page)", source)
+        self.assertNotIn("self.stack.replaceWidget(", source)
         self.assertIn('"Real Chrome + Extension"', source)
         self.assertIn('DashboardCard("Real Google Chrome"', source)
         self.assertIn("self.nav.setCurrentRow(2)", source)
+
+    def test_lazy_workspace_swap_preserves_stack_position(self):
+        class FakeStack:
+            def __init__(self, widgets):
+                self.widgets = list(widgets)
+            def widget(self, index):
+                return self.widgets[index] if 0 <= index < len(self.widgets) else None
+            def removeWidget(self, widget):
+                self.widgets.remove(widget)
+            def insertWidget(self, index, widget):
+                self.widgets.insert(index, widget)
+
+        stack = FakeStack(["dashboard", "chat-placeholder", "browser-placeholder"])
+        index = 1
+        old_page = stack.widget(index)
+        stack.removeWidget(old_page)
+        stack.insertWidget(index, "chat-page")
+        self.assertEqual(stack.widgets, ["dashboard", "chat-page", "browser-placeholder"])
+        self.assertEqual(stack.widget(index), "chat-page")
+
+    def test_workspace_pages_are_created_lazily(self):
+        source = DESKTOP_APP.read_text(encoding="utf-8")
+        self.assertIn("self.workspace_factories = dict(page_definitions)", source)
+        self.assertIn("placeholder = QWidget()", source)
+        self.assertIn("if name not in self.workspace_pages:", source)
+        self.assertIn("page = page_class()", source)
+        self.assertIn("old_page = self.stack.widget(target_index)", source)
+        self.assertIn("self.stack.removeWidget(old_page)", source)
+        self.assertIn("self.stack.insertWidget(target_index, page)", source)
+        self.assertNotIn("self.stack.replaceWidget(", source)
 
     def test_desktop_workspace_module_compiles(self):
         source = WORKSPACES.read_text(encoding="utf-8")
@@ -170,7 +205,7 @@ class DesktopShellStaticTests(unittest.TestCase):
 
     def test_dashboard_reports_each_browser_connection_separately(self):
         source = DESKTOP_APP.read_text(encoding="utf-8")
-        self.assertIn('self._get_json(APP_URL + "/api/extension/context")', source)
+        self.assertIn('_request_json(APP_URL + "/api/extension/context"', source)
         self.assertIn('self.browser_card.update_value("Running"', source)
         self.assertIn('self.chrome_card.update_value("Attached"', source)
         self.assertIn('self.chrome_card.update_value("Not attached"', source)
@@ -206,6 +241,51 @@ class DesktopShellStaticTests(unittest.TestCase):
         source = BROWSER.read_text(encoding="utf-8")
         self.assertIn("page.bring_to_front()", source)
 
+
+    def test_v43_navigation_has_search_quick_switcher_shortcuts_and_collapsible_activity(self):
+        source = DESKTOP_APP.read_text(encoding="utf-8")
+        self.assertIn("class WorkspaceSwitcherDialog(QDialog):", source)
+        self.assertIn('QShortcut(QKeySequence("Ctrl+K"), self)', source)
+        self.assertIn('QKeySequence(f"Ctrl+{shortcut_number}")', source)
+        self.assertIn("def filter_navigation(self, query: str)", source)
+        self.assertIn("item.setHidden(not matches)", source)
+        self.assertIn("def navigate_to_workspace(self, index: int)", source)
+        self.assertIn("def toggle_activity_log(self)", source)
+        self.assertIn("self.log.setVisible(False)", source)
+        self.assertIn("VibeSec AI Studio 4.3 · NOVA", source)
+
+    def test_browser_lab_requests_run_off_the_gui_thread_and_poll_only_when_visible(self):
+        source = DESKTOP_APP.read_text(encoding="utf-8")
+        page_start = source.index("class BrowserLabPage(QWidget):")
+        page_end = source.index("class BackendSupervisor", page_start)
+        browser_page = source[page_start:page_end]
+        self.assertIn("class BrowserApiWorker(QThread):", source)
+        self.assertIn("def _request_async(", browser_page)
+        self.assertIn("self._pending_browser_requests", browser_page)
+        self.assertNotIn("_request_json(", browser_page)
+        self.assertNotIn("_post_json(", browser_page)
+        self.assertIn("def showEvent(self, event)", browser_page)
+        self.assertIn("self._refresh_timer.start()", browser_page)
+        self.assertIn("def hideEvent(self, event)", browser_page)
+        self.assertIn("self._refresh_timer.stop()", browser_page)
+        self.assertIn("setInterval(6000)", browser_page)
+
+    def test_desktop_health_polling_is_off_the_gui_thread(self):
+        source = DESKTOP_APP.read_text(encoding="utf-8")
+        self.assertIn("class DesktopHealthWorker(QThread):", source)
+        self.assertIn("def _apply_health_snapshot(self, snapshot: dict)", source)
+        start = source.index("    def refresh_health(self) -> None:")
+        end = source.index("    def _release_health_worker", start)
+        self.assertNotIn("_request_json(", source[start:end])
+
+    def test_server_health_uses_cached_browser_snapshot(self):
+        source = SERVER.read_text(encoding="utf-8")
+        self.assertIn('"browser": BROWSER.snapshot()', source)
+
+    def test_browser_lab_explains_exact_scope_resource_blocking(self):
+        source = DESKTOP_APP.read_text(encoding="utf-8")
+        self.assertIn("requests to other origins are blocked", source)
+        self.assertIn("external CDNs may look incomplete", source)
 
 if __name__ == "__main__":
     unittest.main()

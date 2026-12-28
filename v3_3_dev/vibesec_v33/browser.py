@@ -31,6 +31,9 @@ class BrowserWorker:
         self._events_lock = threading.RLock()
         self._pages: dict[str, Any] = {}
         self._active_page_id: str | None = None
+        self._page = None
+        self._status_lock = threading.RLock()
+        self._status_cache = {"launched": False, "headless": HEADLESS, "url": "", "title": "", "active_tab_id": None, "tabs": []}
         self._main_security_headers = {"url": "", "status": None, "headers": {}, "cookie_flags": []}
         self._last_mouse_action_at = 0.0
         self._ready = threading.Event()
@@ -46,6 +49,8 @@ class BrowserWorker:
         self._ready.set()
         while True:
             future, name, args = self._jobs.get()
+            if future.cancelled():
+                continue
             if name == "__shutdown__":
                 try:
                     self._close_browser()
@@ -74,6 +79,9 @@ class BrowserWorker:
         try:
             return future.result(timeout=timeout)
         except TimeoutError as exc:
+            # Remove timed-out work if it has not started; running Playwright calls
+            # remain owned by the dedicated worker until their own timeout.
+            future.cancel()
             raise BrowserError("Browser operation timed out.") from exc
 
     @staticmethod
@@ -111,7 +119,43 @@ class BrowserWorker:
         with self._events_lock:
             self._events.appendleft(row)
 
+    def snapshot(self) -> dict:
+        """Return the latest known browser state without waiting on Playwright."""
+        lock = getattr(self, "_status_lock", None)
+        cache = getattr(self, "_status_cache", None)
+        if lock is None or not isinstance(cache, dict):
+            return {"launched": False, "headless": HEADLESS, "url": "", "title": "", "active_tab_id": None, "tabs": []}
+        with lock:
+            value = dict(cache)
+            value["tabs"] = [dict(row) for row in cache.get("tabs", [])]
+            return value
+
+    def _remember_tabs(self, tabs: list[dict]) -> None:
+        lock = getattr(self, "_status_lock", None)
+        cache = getattr(self, "_status_cache", None)
+        if lock is None or not isinstance(cache, dict):
+            return
+        active = next((row for row in tabs if row.get("active")), None)
+        with lock:
+            cache.update({
+                "launched": bool(active),
+                "url": str(active.get("url", "")) if active else "",
+                "title": str(active.get("title", "")) if active else "",
+                "active_tab_id": active.get("id") if active else None,
+                "tabs": [dict(row) for row in tabs],
+            })
+
     def _ensure(self) -> None:
+        # Recover cleanly if Chromium crashed or its renderer disconnected.
+        existing_browser = getattr(self, "_browser", None)
+        if existing_browser is not None:
+            try:
+                if not existing_browser.is_connected():
+                    self._emit("browser_recovery", "Chromium disconnected; resetting the isolated browser session.")
+                    self._close_browser()
+            except Exception:
+                self._emit("browser_recovery", "Chromium health check failed; resetting the isolated browser session.")
+                self._close_browser()
         self._prune_pages()
         if self._page is not None:
             try:
@@ -130,12 +174,15 @@ class BrowserWorker:
         if not getattr(self, "_playwright", None):
             self._playwright = sync_playwright().start()
         if not getattr(self, "_browser", None):
-            self._browser = self._playwright.chromium.launch(headless=HEADLESS)
+            self._browser = self._playwright.chromium.launch(
+                headless=HEADLESS,
+                args=["--disable-dev-shm-usage"],
+            )
         if not getattr(self, "_context", None):
             self._context = self._browser.new_context(
                 accept_downloads=False,
                 ignore_https_errors=False,
-                viewport={"width": 1440, "height": 900},
+                viewport={"width": 1280, "height": 800},
             )
             self._context.route("**/*", self._route_request)
             self._context.on("page", self._on_context_page)
@@ -160,6 +207,10 @@ class BrowserWorker:
         page_id = uuid.uuid4().hex[:10]
         self._pages[page_id] = page
         page.set_default_timeout(8000)
+        try:
+            page.set_default_navigation_timeout(15000)
+        except Exception:
+            pass
         page.on("console", self._on_console)
         page.on("pageerror", lambda error: self._emit("page_error", str(error)))
         page.on("request", self._on_request)
@@ -289,7 +340,7 @@ class BrowserWorker:
                     title = page.title()
             except Exception:
                 open_page = False
-        return {
+        result = {
             "launched": bool(open_page),
             "headless": HEADLESS,
             "url": current_url,
@@ -297,12 +348,17 @@ class BrowserWorker:
             "active_tab_id": self._active_page_id,
             "tabs": self._tab_summaries(),
         }
+        with self._status_lock:
+            self._status_cache = {**result, "tabs": [dict(row) for row in result["tabs"]]}
+        return result
 
     def _do_status(self) -> dict:
         return self._status()
 
     def _do_tabs(self) -> dict:
-        return {"tabs": self._tab_summaries(), "active_tab_id": self._active_page_id}
+        tabs = self._tab_summaries()
+        self._remember_tabs(tabs)
+        return {"tabs": tabs, "active_tab_id": self._active_page_id}
 
     def _do_new_tab(self) -> dict:
         self._ensure()
@@ -345,11 +401,11 @@ class BrowserWorker:
         self.scope.require(self._page.url)
         action = str(action).strip().lower()
         if action == "back":
-            response = self._page.go_back(wait_until="domcontentloaded", timeout=15000)
+            response = self._page.go_back(wait_until="commit", timeout=15000)
         elif action == "forward":
-            response = self._page.go_forward(wait_until="domcontentloaded", timeout=15000)
+            response = self._page.go_forward(wait_until="commit", timeout=15000)
         elif action == "reload":
-            response = self._page.reload(wait_until="domcontentloaded", timeout=20000)
+            response = self._page.reload(wait_until="commit", timeout=15000)
         elif action == "stop":
             self._page.evaluate("window.stop()")
             response = None
@@ -370,7 +426,9 @@ class BrowserWorker:
             self._set_active_page(str(tab_id))
         self.scope.require(url)
         self._main_security_headers = {"url": url, "status": None, "headers": {}, "cookie_flags": []}
-        response = self._page.goto(url, wait_until="domcontentloaded", timeout=30000)
+        # Return once the main document commits; Chromium can continue loading
+        # while the researcher remains able to switch tabs or stop navigation.
+        response = self._page.goto(url, wait_until="commit", timeout=15000)
         self._emit("navigation", "Opened an approved in-scope URL.", url=self._page.url)
         return {
             "url": self.safe_url(self._page.url),
@@ -445,8 +503,9 @@ class BrowserWorker:
         EVIDENCE_DIR.mkdir(parents=True, exist_ok=True)
         stamp = time.strftime("%Y%m%d-%H%M%S")
         path = EVIDENCE_DIR / ("browser-" + stamp + "-" + uuid.uuid4().hex[:6] + ".png")
-        self._page.screenshot(path=str(path), full_page=True, animations="disabled")
-        self._emit("screenshot", "Saved a browser screenshot to the local evidence folder.", path=str(path))
+        # Viewport capture avoids expensive full-page stitching on very long pages.
+        self._page.screenshot(path=str(path), full_page=False, animations="disabled", timeout=12000)
+        self._emit("screenshot", "Saved a browser viewport screenshot to the local evidence folder.", path=str(path))
         return {"path": str(path), "url": self.safe_url(self._page.url)}
 
     def _do_storage(self) -> dict:
@@ -603,6 +662,7 @@ class BrowserWorker:
 
     def _do_stop(self) -> dict:
         self._close_browser()
+        self._remember_tabs([])
         self._emit("browser", "Browser session stopped.")
         return {"status": "stopped"}
 

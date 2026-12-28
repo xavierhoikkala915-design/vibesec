@@ -182,7 +182,7 @@ def public_key_status() -> dict[str, dict[str, Any]]:
 def token_limit(prompt: str) -> int:
     code_words = ("code", "script", "write", "build", "create", "function", "python", "bash", "javascript", "html", "fix", "refactor", "program", "app")
     lowered = prompt.lower()
-    return 8192 if any(re.search(rf"\b{re.escape(word)}\b", lowered) for word in code_words) else 700
+    return 4096 if any(re.search(rf"\b{re.escape(word)}\b", lowered) for word in code_words) else 512
 
 
 def workspace_context() -> str:
@@ -276,6 +276,134 @@ def call_openai_compatible(key: str, history: list[dict[str, str]], sys_prompt: 
         raise RuntimeError(f"{provider.title()} HTTP {exc.code}: {detail}") from exc
 
 
+def _stream_google(key: str, history: list[dict[str, str]], sys_prompt: str, image_b64: str | None, max_tok: int):
+    model = os.environ.get("VIBESEC_GOOGLE_MODEL", "gemini-3.8-flash")
+    contents = []
+    recent = history[-12:] or [{"role": "user", "text": "Hello"}]
+    for idx, msg in enumerate(recent):
+        role = "user" if msg["role"] == "user" else "model"
+        parts = [{"text": msg["text"]}]
+        if idx == len(recent) - 1 and image_b64 and role == "user":
+            parts.append({"inline_data": {"mime_type": "image/jpeg", "data": image_b64}})
+        contents.append({"role": role, "parts": parts})
+    if image_b64 and contents[-1]["role"] != "user":
+        contents.append({"role": "user", "parts": [{"text": "Please analyze this image."}, {"inline_data": {"mime_type": "image/jpeg", "data": image_b64}}]})
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{urllib.parse.quote(model, safe='-._')}:streamGenerateContent?alt=sse&key={urllib.parse.quote(key)}"
+    body = json.dumps({"systemInstruction": {"parts": [{"text": sys_prompt}]}, "contents": contents,
+                       "generationConfig": {"temperature": 0.25, "maxOutputTokens": max_tok}}).encode("utf-8")
+    req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json", "User-Agent": "VibeSec-AI-Studio/4.3"})
+    try:
+        with urllib.request.urlopen(req, timeout=45) as response:
+            for raw_line in response:
+                line = raw_line.decode("utf-8", errors="replace").strip()
+                if not line.startswith("data:"):
+                    continue
+                payload = line[5:].strip()
+                if not payload or payload == "[DONE]":
+                    continue
+                packet = json.loads(payload)
+                for part in (packet.get("candidates") or [{}])[0].get("content", {}).get("parts", []):
+                    value = part.get("text") if isinstance(part, dict) else None
+                    if value:
+                        yield value
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", errors="replace")[:500]
+        raise RuntimeError(f"Google HTTP {exc.code}: {detail}") from exc
+
+
+def _stream_openai_compatible(key: str, history: list[dict[str, str]], sys_prompt: str, provider: str, max_tok: int, image_b64: str | None = None):
+    if provider == "groq":
+        model = os.environ.get("VIBESEC_GROQ_MODEL", "llama-3.3-70b-versatile")
+        url = "https://api.groq.com/openai/v1/chat/completions"
+        label = f"Groq ({model})"
+    else:
+        model = os.environ.get("VIBESEC_OPENROUTER_MODEL", "openrouter/free")
+        url = "https://openrouter.ai/api/v1/chat/completions"
+        label = f"OpenRouter ({model})"
+    messages: list[dict[str, Any]] = [{"role": "system", "content": sys_prompt}]
+    recent = history[-12:]
+    for idx, item in enumerate(recent):
+        role = "user" if item["role"] == "user" else "assistant"
+        content: Any = item["text"]
+        if provider == "openrouter" and image_b64 and idx == len(recent) - 1 and role == "user":
+            content = [{"type": "text", "text": item["text"]},
+                       {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{image_b64}"}}]
+        messages.append({"role": role, "content": content})
+    body = json.dumps({"model": model, "messages": messages, "temperature": 0.25,
+                       "max_tokens": max_tok, "stream": True}).encode("utf-8")
+    headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json", "User-Agent": "VibeSec-AI-Studio/4.3"}
+    if provider == "openrouter":
+        headers["HTTP-Referer"] = f"http://localhost:{PORT}"
+        headers["X-Title"] = "VibeSec AI Studio"
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, data=body, headers=headers), timeout=45) as response:
+            for raw_line in response:
+                line = raw_line.decode("utf-8", errors="replace").strip()
+                if not line.startswith("data:"):
+                    continue
+                payload = line[5:].strip()
+                if not payload or payload == "[DONE]":
+                    continue
+                packet = json.loads(payload)
+                choices = packet.get("choices") or []
+                if choices:
+                    delta = choices[0].get("delta") or {}
+                    value = delta.get("content", "")
+                    if isinstance(value, list):
+                        value = "".join(part.get("text", "") for part in value if isinstance(part, dict))
+                    if value:
+                        yield str(value)
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", errors="replace")[:500]
+        raise RuntimeError(f"{provider.title()} HTTP {exc.code}: {detail}") from exc
+
+
+def iter_ai_events(prompt: str, provider: str = "auto", history: list[dict[str, str]] | None = None,
+                   persona: str = "pentest", target: str = "", image_b64: str | None = None):
+    """Yield real provider-generated text chunks; fallback only before any output is sent."""
+    keys = load_keys()
+    provider = provider if provider in PROVIDERS else "auto"
+    persona = persona if persona in PERSONA_NAMES else "pentest"
+    history = history or [{"role": "user", "text": prompt}]
+    sys_prompt = (PERSONAS[persona] + "\nBe direct, natural, and conversational. Match the user’s tone without forced slang. Lead with the useful answer, avoid filler, and keep simple answers short. For complex requests, provide complete steps and explain important tradeoffs. " + workspace_context())
+    if target.strip():
+        sys_prompt += f"\n[User-supplied authorized scope: {target.strip()[:500]}]"
+    max_tok = token_limit(prompt)
+    if provider == "groq" and image_b64:
+        yield {"type": "meta", "provider": "Error"}
+        yield {"type": "delta", "text": "Groq is configured as a text-only provider. Choose Google Gemini or OpenRouter to analyze a screenshot."}
+        return
+    if provider == "council":
+        answer, label = ask_ai(prompt, provider, history, persona, target, image_b64)
+        yield {"type": "meta", "provider": label}
+        yield {"type": "delta", "text": answer}
+        return
+    order = [provider] if provider != "auto" else (["google", "openrouter"] if image_b64 else ["google", "groq", "openrouter"])
+    errors = []
+    for name in order:
+        key = keys.get(name, "")
+        if not key:
+            errors.append(f"{name}: API key not configured")
+            continue
+        label = (f"Google ({os.environ.get('VIBESEC_GOOGLE_MODEL', 'gemini-3.8-flash')})" if name == "google"
+                 else f"Groq ({os.environ.get('VIBESEC_GROQ_MODEL', 'llama-3.3-70b-versatile')})" if name == "groq"
+                 else f"OpenRouter ({os.environ.get('VIBESEC_OPENROUTER_MODEL', 'openrouter/free')})")
+        chunks_sent = False
+        try:
+            stream = (_stream_google(key, history, sys_prompt, image_b64, max_tok) if name == "google"
+                      else _stream_openai_compatible(key, history, sys_prompt, name, max_tok, image_b64))
+            yield {"type": "meta", "provider": label}
+            for chunk in stream:
+                chunks_sent = True
+                yield {"type": "delta", "text": chunk}
+            return
+        except Exception as exc:
+            if chunks_sent:
+                raise
+            errors.append(f"{name}: {exc}")
+    raise RuntimeError("All configured providers failed: " + "; ".join(errors))
+
+
 def ask_ai(prompt: str, provider: str = "auto", history: list[dict[str, str]] | None = None,
            persona: str = "pentest", target: str = "", image_b64: str | None = None):
     keys = load_keys()
@@ -285,7 +413,7 @@ def ask_ai(prompt: str, provider: str = "auto", history: list[dict[str, str]] | 
         persona = "pentest"
     if not history:
         history = [{"role": "user", "text": prompt}]
-    sys_prompt = PERSONAS[persona] + workspace_context()
+    sys_prompt = (PERSONAS[persona] + "\\nBe direct, natural, and conversational. Match the user’s tone without forced slang. Lead with the useful answer, avoid filler, and keep simple answers short. For complex requests, provide complete steps and explain important tradeoffs. " + workspace_context())
     if target.strip():
         sys_prompt += f"\n[User-supplied authorized scope: {target.strip()[:500]}]"
     max_tok = token_limit(prompt)
@@ -532,6 +660,52 @@ class VibeSecHandler(BaseHTTPRequestHandler):
                 return self.send_json({"status": "Frame saved"})
 
             data = self._read_json()
+
+            if path == "/chat/stream":
+                prompt = data.get("prompt", "")
+                if not isinstance(prompt, str) or not prompt.strip():
+                    return self.send_error_json("Prompt is required.")
+                prompt = prompt.strip()[:12000]
+                history = self._history(data.get("history"), prompt)
+                image_b64 = data.get("custom_img") if isinstance(data.get("custom_img"), str) else None
+                if image_b64:
+                    if len(image_b64) > 8 * 1024 * 1024:
+                        return self.send_error_json("Pasted image is too large.", 413)
+                    try:
+                        base64.b64decode(image_b64, validate=True)
+                    except Exception:
+                        return self.send_error_json("Pasted image is invalid.")
+                elif data.get("screen") and SCREEN_PATH.is_file():
+                    image_b64 = base64.b64encode(SCREEN_PATH.read_bytes()).decode("ascii")
+                self._set_headers(200, "application/x-ndjson; charset=utf-8")
+                reply_parts = []
+                used = "VibeSec AI"
+                try:
+                    db_exec("INSERT INTO messages (ts, role, provider, content) VALUES (?,?,?,?)", (now_string(), "user", "You", prompt))
+                    for event in iter_ai_events(prompt, str(data.get("provider", "auto")), history,
+                                                str(data.get("persona", "pentest")), str(data.get("target", ""))[:500], image_b64):
+                        if event.get("type") == "meta":
+                            used = str(event.get("provider") or used)
+                        elif event.get("type") == "delta":
+                            reply_parts.append(str(event.get("text", "")))
+                        self.wfile.write((json.dumps(event, ensure_ascii=False) + "\n").encode("utf-8"))
+                        self.wfile.flush()
+                    reply = "".join(reply_parts)
+                    db_exec("INSERT INTO messages (ts, role, provider, content) VALUES (?,?,?,?)", (now_string(), "ai", used, reply))
+                    if data.get("log_intel"):
+                        db_exec("INSERT INTO intel (ts, severity, title, details, target) VALUES (?,?,?,?,?)",
+                                (now_string(), str(data.get("severity", "INFO"))[:20], prompt[:100], reply[:12000], str(data.get("target", ""))[:500]))
+                    done = {"type": "done", "reply": reply, "provider": used}
+                    self.wfile.write((json.dumps(done, ensure_ascii=False) + "\n").encode("utf-8"))
+                    self.wfile.flush()
+                except Exception as exc:
+                    error = {"type": "error", "error": str(exc)[:1200]}
+                    try:
+                        self.wfile.write((json.dumps(error, ensure_ascii=False) + "\n").encode("utf-8"))
+                        self.wfile.flush()
+                    except (BrokenPipeError, ConnectionResetError):
+                        pass
+                return
 
             if path == "/chat":
                 prompt = data.get("prompt", "")

@@ -69,13 +69,15 @@ class VibeSecV4FoundationTests(unittest.TestCase):
         self.assertIn("self.history[-10:]", chat)
         self.assertIn('"context": ""', chat)
         self.assertIn("def new_chat", chat)
-        self.assertIn("/api/assistant", chat)
+        self.assertIn("class AIStreamWorker(QThread):", source)
+        self.assertIn('APP_URL + "/api/assistant/stream"', source)
 
     def test_web_studio_has_independent_chat_workspace(self):
         source = (ROOT / "vibesec_v33" / "static" / "index.html").read_text(encoding="utf-8")
         self.assertIn('id="chatWorkspace"', source)
-        self.assertIn("function sendChatTabMessage()", source)
-        self.assertIn('api("/api/assistant"', source)
+        self.assertIn("function sendChatTabMessage(", source)
+        self.assertIn('fetch("/api/assistant/stream"', source)
+        self.assertIn("streamAssistant({", source)
         self.assertIn("function switchWorkspaceTab", source)
         self.assertIn('id="settingsWorkspace"', source)
         self.assertIn('id="toolboxWorkspace"', source)
@@ -84,6 +86,78 @@ class VibeSecV4FoundationTests(unittest.TestCase):
         self.assertIn("function copyToolInstallGuide()", source)
         self.assertIn('id="mainLayout" style="display:none"', source)
         self.assertNotIn("#mainLayout{display:none}", source)
+
+    def test_live_ai_streaming_is_wired_across_localhost_hud_and_desktop(self):
+        root = ROOT.parent
+        backend = (root / "vibesec_studio_v3.py").read_text(encoding="utf-8")
+        server = (ROOT / "vibesec_v33" / "server.py").read_text(encoding="utf-8")
+        web = (ROOT / "vibesec_v33" / "static" / "index.html").read_text(encoding="utf-8")
+        desktop = (ROOT / "desktop" / "workspaces.py").read_text(encoding="utf-8")
+        legacy_ui = (root / "v3_ui.html").read_text(encoding="utf-8")
+        self.assertIn('if path == "/chat/stream":', backend)
+        self.assertIn("def iter_ai_events(", backend)
+        self.assertIn(":streamGenerateContent", backend)
+        self.assertIn('"stream": True', backend)
+        self.assertIn('if path == "/api/assistant/stream":', server)
+        self.assertIn("function streamAssistant(", web)
+        self.assertIn('fetch("/api/assistant/stream"', web)
+        self.assertIn("response.body.getReader()", web)
+        self.assertIn("class AIStreamWorker(QThread):", desktop)
+        self.assertIn("worker.chunk.connect(self._stream_chunk)", desktop)
+        self.assertIn("fetch('/chat/stream'", legacy_ui)
+        self.assertIn("vibesec-chat-stream-delta", legacy_ui)
+
+    def test_web_chat_screen_vision_is_explicit_and_uses_authenticated_stream(self):
+        source = (ROOT / "vibesec_v33" / "static" / "index.html").read_text(encoding="utf-8")
+        self.assertIn('id="chatScreenButton"', source)
+        self.assertIn('Share screen: OFF', source)
+        self.assertIn("let chatScreenEnabled = false", source)
+        self.assertIn("navigator.mediaDevices?.getDisplayMedia", source)
+        self.assertIn("async function captureChatScreenImage()", source)
+        self.assertIn("image_b64", source)
+        self.assertIn('fetch("/api/assistant/stream"', source)
+        self.assertIn("stopChatGeneration()", source)
+        self.assertIn("regenerateChatTabReply()", source)
+        self.assertIn("copyChatTabReply()", source)
+
+    def test_native_desktop_screen_context_is_opt_in(self):
+        source = (ROOT / "desktop" / "workspaces.py").read_text(encoding="utf-8")
+        chat = source[source.index("class AIStudioPage"):source.index("class ChromeCompanionPage")]
+        self.assertIn("self._screen_context_enabled = False", chat)
+        self.assertIn('QPushButton("Screen context: OFF")', chat)
+        self.assertIn("self.screen_context_button.setCheckable(True)", chat)
+        self.assertIn("def _capture_primary_screen_b64()", chat)
+        self.assertIn('"image_b64": image_b64', chat)
+        self.assertIn("def copy_last_reply(self)", chat)
+        self.assertIn("def regenerate_last_reply(self)", chat)
+
+    def test_v4_mini_hud_streams_and_only_attaches_screen_when_enabled(self):
+        source = (ROOT / "vibesec_v33" / "static" / "index.html").read_text(encoding="utf-8")
+        hud = source[source.index("async function sendHudMessage("):source.index("async function toggleScreenShare()", source.index("async function sendHudMessage("))]
+        self.assertIn('id="screenButton">Share screen: OFF', source)
+        self.assertIn("let screenStream = null", source)
+        self.assertIn("await captureHudScreenImage()", hud)
+        self.assertIn("streamAssistant({", hud)
+        self.assertIn("image_b64: attachedImage || \"\"", hud)
+        self.assertIn("stopHudGeneration()", hud)
+        self.assertIn("regenerateHudMessage()", hud)
+        self.assertIn("copyHudReply()", hud)
+
+    def test_legacy_screen_vision_requires_explicit_share_toggle(self):
+        source = (ROOT.parent / "v3_ui.html").read_text(encoding="utf-8")
+        self.assertIn('id="shareBtn" onclick="startScreen()">▣ Share screen: OFF', source)
+        self.assertIn('id="screenAttachState">Screen context: OFF', source)
+        self.assertNotIn('id="sendScreen"', source)
+        self.assertIn("options.attachScreen===undefined?!!screenStream:!!options.attachScreen", source)
+        self.assertIn("async function captureFrame()", source)
+
+    def test_v4_chat_modes_choose_appropriate_ai_personas(self):
+        source = (ROOT / "vibesec_v33" / "server.py").read_text(encoding="utf-8")
+        self.assertIn('def _assistant_persona(mode: str)', source)
+        self.assertIn('"code": "vibecoder"', source)
+        self.assertIn('"chat": "fast"', source)
+        self.assertIn('"findings": "bugbounty"', source)
+        self.assertIn('"persona": _assistant_persona(mode)', source)
 
     def test_assistant_chat_modes_are_server_supported(self):
         source = (ROOT / "vibesec_v33" / "server.py").read_text(encoding="utf-8")

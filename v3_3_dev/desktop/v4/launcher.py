@@ -63,7 +63,7 @@ class SettingsDialog(QDialog):
     def __init__(self, store: SettingsStore, parent=None):
         super().__init__(parent)
         self.store = store
-        self.setWindowTitle("VibeSec 4.2 · Preferences")
+        self.setWindowTitle("VibeSec 4.3 · Preferences")
         self.setMinimumWidth(470)
         values = store.load()
         root = QVBoxLayout(self)
@@ -127,13 +127,13 @@ class StartupWindow(QMainWindow):
         super().__init__()
         self.store = store
         self.values = store.load()
-        self.setWindowTitle("VibeSec 4.2 · Startup")
+        self.setWindowTitle("VibeSec 4.3 · Startup")
         self.setWindowIcon(QIcon(str(ICON_PATH)))
         self.setMinimumSize(880, 600)
         self._build()
         self._animate_intro()
         if self.values["startup_mode"] in {"app", "browser"}:
-            QTimer.singleShot(1900, lambda: self.mode_chosen.emit(self.values["startup_mode"]))
+            QTimer.singleShot(450, lambda: self.mode_chosen.emit(self.values["startup_mode"]))
 
     def _build(self):
         root = QWidget()
@@ -141,7 +141,7 @@ class StartupWindow(QMainWindow):
         layout.setContentsMargins(34, 26, 34, 28)
         layout.setSpacing(16)
         top = QHBoxLayout()
-        brand = QLabel("V I B E S E C   /   4 . 2")
+        brand = QLabel("V I B E S E C   /   4 . 3   N O V A")
         brand.setObjectName("brand")
         top.addWidget(brand)
         top.addStretch(1)
@@ -235,7 +235,7 @@ class BrowserModeWindow(QMainWindow):
     def __init__(self, controller):
         super().__init__()
         self.controller = controller
-        self.setWindowTitle("VibeSec 4.2 · Web Mode")
+        self.setWindowTitle("VibeSec 4.3 · Web Mode")
         self.setWindowIcon(QIcon(str(ICON_PATH)))
         self.setFixedSize(520, 300)
         body = QWidget()
@@ -275,7 +275,7 @@ class BrowserModeWindow(QMainWindow):
 class LauncherController:
     def __init__(self, application: QApplication):
         self.application = application
-        _LOGGER.info("Initializing VibeSec 4.2 launcher controller.")
+        _LOGGER.info("Initializing VibeSec 4.3 launcher controller.")
         self.store = SettingsStore()
         self.startup = StartupWindow(self.store)
         _LOGGER.info("Startup screen configured (saved startup mode: %s).", self.startup.values["startup_mode"])
@@ -361,7 +361,7 @@ class LauncherController:
         }
         accent, border = accents.get(values["accent"], accents["cyan"])
         background = backgrounds.get(values["theme"], backgrounds["midnight"])
-        marker = "/* VibeSec 4.2 preferences */"
+        marker = "/* VibeSec 4.3 preferences */"
         current = self.main_window.styleSheet().split(marker)[0]
         extra = (
             marker
@@ -377,14 +377,14 @@ class LauncherController:
         if dialog.exec() == QDialog.DialogCode.Accepted:
             self._apply_desktop_preferences()
             if self.main_window is not None:
-                self.main_window.append_log("VibeSec 4.2 preferences saved. Startup and AI auto-start changes apply on the next launch.")
+                self.main_window.append_log("VibeSec 4.3 preferences saved. Startup and AI auto-start changes apply on the next launch.")
 
     def _install_tray(self):
         if not QSystemTrayIcon.isSystemTrayAvailable():
             self.tray = None
             return
         tray = QSystemTrayIcon(QIcon(str(ICON_PATH)), self.application)
-        tray.setToolTip("VibeSec AI Studio 4.2")
+        tray.setToolTip("VibeSec AI Studio 4.3 NOVA")
         menu = QMenu()
         web_action = QAction("Open Web Studio", menu)
         web_action.triggered.connect(self.open_web)
@@ -451,7 +451,7 @@ def main():
         datefmt="%H:%M:%S",
         stream=sys.stdout,
     )
-    _LOGGER.info("Starting VibeSec AI Studio 4.2.")
+    _LOGGER.info("Starting VibeSec AI Studio 4.3 NOVA.")
     _LOGGER.info(
         "Python %s | Qt platform: %s | debug: %s",
         sys.version.split()[0],
@@ -460,7 +460,7 @@ def main():
     )
     try:
         application = QApplication(sys.argv)
-        application.setApplicationName("VibeSec AI Studio 4.2")
+        application.setApplicationName("VibeSec AI Studio 4.3 NOVA")
         application.setOrganizationName("VibeSec")
         application.setWindowIcon(QIcon(str(ICON_PATH)))
         application.setFont(QFont("Inter", 10))
