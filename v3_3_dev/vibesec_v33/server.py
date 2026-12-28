@@ -92,6 +92,23 @@ def _call_v32_chat(payload: dict) -> dict:
         raise RuntimeError("Could not reach the v3.2 AI backend at 127.0.0.1:8888. Start v3.2 to use your saved AI provider keys.") from exc
 
 
+
+def _assistant_persona(mode: str) -> str:
+    """Select a concise, task-appropriate V3.2 persona for each V4.3 chat mode."""
+    return {
+        "chat": "fast",
+        "data": "fast",
+        "screen": "fast",
+        "browser": "pentest",
+        "narrator": "fast",
+        "pentest": "pentest",
+        "javascript": "vibecoder",
+        "council": "pentest",
+        "code": "vibecoder",
+        "findings": "bugbounty",
+    }.get(mode, "pentest")
+
+
 def _call_v32_chat_stream(payload: dict):
     body = json.dumps(payload).encode("utf-8")
     request = urllib.request.Request(
@@ -1026,7 +1043,7 @@ class V33Handler(BaseHTTPRequestHandler):
                     "prompt": enriched,
                     "history": history[-10:],
                     "provider": "council" if mode == "council" else str(data.get("provider", "auto")),
-                    "persona": "pentest",
+                    "persona": _assistant_persona(mode),
                     "target": str(data.get("target", ""))[:500],
                     "screen": False,
                 }
@@ -1067,7 +1084,7 @@ class V33Handler(BaseHTTPRequestHandler):
                     "prompt": enriched,
                     "history": history[-10:],
                     "provider": "council" if mode == "council" else str(data.get("provider", "auto")),
-                    "persona": "pentest",
+                    "persona": _assistant_persona(mode),
                     "target": str(data.get("target", ""))[:500],
                     "screen": False,
                 }
