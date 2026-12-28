@@ -435,6 +435,33 @@ async function api(path, body) {
   if (!response.ok) throw new Error(value.error || ("HTTP " + response.status));
   return value;
 }
+async function streamAssistant(payload,onMeta,onDelta) {
+  const response=await fetch("/api/assistant/stream",{
+    method:"POST",
+    headers:{"Content-Type":"application/json","X-VibeSec-Token":VIBESEC_TOKEN},
+    body:JSON.stringify(payload)
+  });
+  if(!response.ok){const detail=await response.json().catch(()=>({}));throw new Error(detail.error||("HTTP "+response.status));}
+  if(!response.body)throw new Error("This browser does not support streamed AI output.");
+  const reader=response.body.getReader(),decoder=new TextDecoder();let buffer="",done=null;
+  while(true){
+    const part=await reader.read();
+    buffer+=decoder.decode(part.value||new Uint8Array(),{stream:!part.done});
+    let cut;
+    while((cut=buffer.indexOf("\\n"))>=0){
+      const line=buffer.slice(0,cut).trim();buffer=buffer.slice(cut+1);if(!line)continue;
+      const event=JSON.parse(line);
+      if(event.type==="meta"&&onMeta)onMeta(event.provider||"VibeSec AI");
+      else if(event.type==="delta"&&onDelta)onDelta(event.text||"");
+      else if(event.type==="done")done=event;
+      else if(event.type==="error")throw new Error(event.error||"AI generation failed.");
+    }
+    if(part.done)break;
+  }
+  if(buffer.trim()){const event=JSON.parse(buffer);if(event.type==="done")done=event;else if(event.type==="error")throw new Error(event.error||"AI generation failed.");}
+  if(!done)throw new Error("AI stream ended before completion.");
+  return done;
+}
 function textNode(tag, text, cls) {
   const node = document.createElement(tag);
   if (cls) node.className = cls;
@@ -863,31 +890,39 @@ async function sendChatTabMessage() {
   button.disabled=true;
   appendChatTabBubble("user",prompt,"You");
   box.value="";
-  document.getElementById("chatTabStatus").textContent="Thinking…";
+  document.getElementById("chatTabStatus").textContent="Connecting to AI…";
+  const feed=document.getElementById("chatTabFeed");
+  const bubble=document.createElement("div");bubble.className="bubble ai";
+  const meta=textNode("div","VIBESEC · connecting…","meta");
+  const body=document.createElement("div");body.textContent="";
+  bubble.append(meta,body);feed.appendChild(bubble);feed.scrollTop=feed.scrollHeight;
+  let reply="";
   try {
-    const result=await api("/api/assistant",{
+    const result=await streamAssistant({
       prompt,
       mode:document.getElementById("chatTabMode").value,
       provider:document.getElementById("chatTabProvider").value,
       history:chatTabHistory.slice(-10),
       context:"",
       target:""
-    });
-    const reply=result.reply||"(No reply returned.)";
+    },provider=>{meta.textContent="VIBESEC · "+provider;document.getElementById("chatTabStatus").textContent="Generating · "+provider;},
+    chunk=>{reply+=chunk;body.textContent=reply;feed.scrollTop=feed.scrollHeight;});
+    reply=result.reply||reply;
+    meta.textContent="VIBESEC · "+(result.provider||"AI");
     chatTabHistory.push({role:"user",text:prompt},{role:"ai",text:reply});
     chatTabHistory=chatTabHistory.slice(-12);
-    appendChatTabBubble("ai",reply,result.provider||"VibeSec AI");
-    document.getElementById("chatTabStatus").textContent="Response received · "+(result.provider||"AI");
+    document.getElementById("chatTabStatus").textContent="Response complete · "+(result.provider||"AI");
     document.getElementById("chatConnection").textContent="AI bridge connected";
     document.getElementById("chatConnection").classList.add("ok");
   } catch(error) {
-    appendChatTabBubble("ai","The AI request could not complete: "+error.message+"\n\nCheck that the VibeSec AI bridge is running and a provider key is configured. Browser Lab does not need to be started.","Connection");
+    body.textContent=reply ? reply+"\\n\\n[Stream interrupted: "+error.message+"]" : "The AI request could not complete: "+error.message+"\\n\\nCheck that the VibeSec AI bridge is running and a provider key is configured. Browser Lab does not need to be started.";
     document.getElementById("chatTabStatus").textContent="AI bridge unavailable";
   } finally {
     button.disabled=false;
     box.focus();
   }
 }
+
 function copyToolInstallGuide() {
   const text = document.getElementById("toolInstallGuide").textContent;
   if (navigator.clipboard && navigator.clipboard.writeText) {
