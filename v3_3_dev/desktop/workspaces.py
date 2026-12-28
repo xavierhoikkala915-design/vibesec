@@ -377,7 +377,7 @@ class AIStudioPage(WorkspacePage):
         self._stream_parts = []
         self.send_button.setEnabled(False)
         self.status.setText("Connecting to AI…")
-        self.conversation.appendPlainText(f"You:\\n{prompt}\\n\\nVibeSec (connecting…):")
+        self.conversation.appendPlainText(f"You:\n{prompt}\n\nVibeSec (connecting…):")
         worker = AIStreamWorker({
             "prompt": prompt, "mode": mode, "provider": provider,
             "history": self.history[-10:], "context": ""
@@ -409,7 +409,7 @@ class AIStudioPage(WorkspacePage):
         self.history = self.history[-12:]
         cursor = self.conversation.textCursor()
         cursor.movePosition(QTextCursor.MoveOperation.End)
-        cursor.insertText("\n\n" + ("—" * 48) + "\\n\\n")
+        cursor.insertText("\n\n" + ("—" * 48) + "\n\n")
         self.conversation.setTextCursor(cursor)
         self.prompt.clear()
         self.send_button.setEnabled(True)
@@ -419,7 +419,7 @@ class AIStudioPage(WorkspacePage):
         if self._stream_parts:
             cursor = self.conversation.textCursor()
             cursor.movePosition(QTextCursor.MoveOperation.End)
-            cursor.insertText("\\n[Stream interrupted: " + message + "]\\n\\n")
+            cursor.insertText("\n[Stream interrupted: " + message + "]\n\n")
             self.conversation.setTextCursor(cursor)
         self.send_button.setEnabled(True)
         if "127.0.0.1:8888" in message or "Could not reach" in message:
