@@ -135,5 +135,33 @@ class VibeSec42FoundationTests(unittest.TestCase):
         self.assertEqual(result["results"][2]["status"], "rejected")
 
 
+    def test_encrypted_bundle_round_trip_and_wrong_passphrase(self):
+        from vibesec_v33.v42.project_bundle import (
+            ProjectBundleError, decrypt_project_bundle, encrypt_project_bundle,
+        )
+        payload = {"engagement": {"name": "Lab", "api_token": "remove-me"}, "assets": [{"address": "192.0.2.1"}]}
+        encrypted = encrypt_project_bundle(payload, "a-long-passphrase-for-tests")
+        self.assertNotIn(b"Lab", encrypted)
+        restored = decrypt_project_bundle(encrypted, "a-long-passphrase-for-tests")
+        self.assertEqual(restored["engagement"]["name"], "Lab")
+        self.assertNotIn("api_token", restored["engagement"])
+        with self.assertRaises(ProjectBundleError):
+            decrypt_project_bundle(encrypted, "a-different-passphrase")
+
+    def test_reporting_exports_csv_and_pdf(self):
+        from vibesec_v33.v42.reporting import export_report
+        with tempfile.TemporaryDirectory() as tmp:
+            finding = {
+                "title": "=FORMULA",
+                "severity": "medium",
+                "status": "needs_verification",
+                "evidence": {"note": "example"},
+            }
+            csv_report = export_report([finding], Path(tmp), "csv")
+            csv_text = Path(csv_report["path"]).read_text(encoding="utf-8")
+            self.assertIn("'=FORMULA", csv_text)
+            pdf_report = export_report([finding], Path(tmp), "pdf")
+            self.assertTrue(Path(pdf_report["path"]).read_bytes().startswith(b"%PDF"))
+
 if __name__ == "__main__":
     unittest.main()

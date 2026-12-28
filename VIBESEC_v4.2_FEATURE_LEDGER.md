@@ -40,7 +40,7 @@
 | Non-device findings and assets | Foundation added |
 | Finding severity, confidence, status, CVSS, and CVE link | Foundation added |
 | Incomplete, in-progress, verified, false-positive, and resolved states | Foundation added |
-| Tags and advanced finding search/filter | Foundation added |
+| Tags and advanced finding search/filter | Foundation added |\n| Keyword/category search across services, findings, CVEs, and assets | Planned UI integration on top of the engagement search model |
 | Move assets between engagements | Foundation added |
 | Manual finding-to-CVE association | Foundation added |
 | Engagement notes, scan notes, screenshots, and evidence attachments | Planned; note metadata model is present |
@@ -48,7 +48,7 @@
 | View original/raw scan output | Planned UI integration; bounded scan summaries are stored |
 | Avoid accidentally rerunning the same scan | Foundation added: per-asset/tool/profile cooldown fingerprint |
 | Multiple scan profiles and concurrent scan configuration | Planned; execution concurrency and UI controls remain |
-| Tool connectivity checks and tool-version display | Planned UI integration; tool-presence inventory exists in the service layer |
+| Tool connectivity checks and tool-version display | Planned UI integration; tool-presence inventory exists in the service layer |\n| Tool installation guidance and user-approved install commands | Planned; no silent package installation |
 | Ten themes / appearance presets | Planned; existing VibeSec appearance settings must be preserved |
 | Telnet client | Adapted: bounded, read-only connection/banner inspection first; no unrestricted interactive shell |
 
@@ -109,13 +109,13 @@ The tool manager must detect availability, show purpose/version, test connectivi
 
 | Feature | Status |
 |---|---|
-| HTML, Markdown, JSON, CSV, and PDF reporting | Existing HTML/Markdown/JSON; CSV/PDF planned |
+| HTML, Markdown, JSON, CSV, and PDF reporting | Foundation added: guided Markdown/HTML/JSON/CSV/PDF report builder; desktop editor integration planned |
 | CVSS severity and business-risk prioritization | Foundation data model includes CVSS; scoring/risk presentation planned |
-| AI executive summary | Planned using existing configured AI provider; output must be reviewed |
+| AI executive summary | Planned using existing configured AI provider; output must be reviewed |\n| AI evidence examination, suggested verification commands/tools, and remediation recommendations | Planned; the bounded agent and approval engine are foundation dependencies |
 | Guided report sections and templates | Planned |
 | Editable report builder | Planned |
 | Custom summary graphics and charts | Planned |
-| Encrypted project export/import | Planned: versioned authenticated encryption with passphrase-based key derivation |
+| Encrypted project export/import | Foundation added: versioned AES-256-GCM bundle with PBKDF2 key derivation and secret-field stripping; UI integration planned |
 | PenPeeper-compatible `.penex` import/export | Planned only if format/license/compatibility permits; no claim of file-format compatibility yet |
 | Evidence redaction and reproducible bundles | Planned |
 | Before/after retest comparison | Planned |
