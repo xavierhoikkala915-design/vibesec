@@ -1,3 +1,4 @@
+import json
 import sqlite3
 import sys
 import tempfile
@@ -343,6 +344,43 @@ class VibeSec42FoundationTests(unittest.TestCase):
             pdf_report = export_report([finding], Path(tmp), "pdf")
             self.assertTrue(Path(pdf_report["path"]).read_bytes().startswith(b"%PDF"))
 
+
+
+    def test_llmtary_json_scan_import_normalizes_nested_inventory_and_drops_secrets(self):
+        from vibesec_v33.v42.analysis import fingerprint_assets
+        with tempfile.TemporaryDirectory() as tmp:
+            store = EngagementStore(Path(tmp) / "llmtary-import.db")
+            engagement = store.create_engagement("LLMtary import")
+            payload = {
+                "devices": [{
+                    "device": {
+                        "ip_address": "192.0.2.55",
+                        "name": "dc01.corp",
+                        "os": "Windows Server 2022",
+                        "os_version": "10.0.20348",
+                    },
+                    "open_ports": [
+                        {"port": 445, "protocol": "tcp", "state": "open", "service": "microsoft-ds"},
+                        {"port": 3389, "protocol": "tcp", "state": "open", "service": "ms-wbt-server"},
+                    ],
+                    "smb_findings": [{"domain": "CORP", "workgroup": "CORP", "password": "must-not-import"}],
+                    "web_findings": [{"url": "https://dc01.corp", "status": 200, "server": "IIS", "technologies": ["ASP.NET"]}],
+                    "banners": ["Windows service banner"],
+                    "technologies": ["IIS"],
+                    "credentials": [{"username": "admin", "password": "secret"}],
+                }],
+            }
+            result = store.import_external_scan(engagement["id"], "json", json.dumps(payload))
+            self.assertEqual(result["imported_assets"], 1)
+            asset = result["assets"][0]
+            self.assertEqual(asset["address"], "192.0.2.55")
+            self.assertEqual(asset["metadata"]["device"]["hostname"], "dc01.corp")
+            self.assertEqual(asset["metadata"]["ports"][0]["port"], 445)
+            self.assertEqual(asset["metadata"]["smb_findings"][0]["domain"], "CORP")
+            self.assertNotIn("password", json.dumps(asset["metadata"]).lower())
+            fingerprint = fingerprint_assets([asset])["assets"][0]
+            self.assertEqual(fingerprint["device_classification"]["device_type"], "windows_server")
+            self.assertTrue(fingerprint["device_evidence"]["active_directory_candidate"])
 
     def test_analysis_inventory_dedup_prioritization_and_attack_chains(self):
         from vibesec_v33.v42.analysis import (

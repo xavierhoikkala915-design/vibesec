@@ -826,7 +826,12 @@ class EngagementStore:
                 host["address"],
                 asset_type="network_host",
                 label=host.get("hostname", ""),
-                metadata={"hostnames": host.get("hostnames", []), "ports": host.get("ports", []), "import_source": fmt},
+                metadata={
+                    "hostnames": host.get("hostnames", []),
+                    "ports": host.get("ports", []),
+                    "import_source": fmt,
+                    **(host.get("metadata") if isinstance(host.get("metadata"), dict) else {}),
+                },
             ))
         return {"imported_assets": len(created), "assets": created, "format": fmt}
 
@@ -867,23 +872,144 @@ class EngagementStore:
             payload = json.loads(raw)
         except json.JSONDecodeError as exc:
             raise ValueError("JSON scan data could not be parsed.") from exc
-        rows = payload.get("hosts", []) if isinstance(payload, dict) else []
+        rows = (
+            payload.get("hosts", payload.get("devices", []))
+            if isinstance(payload, dict) else []
+        )
         if not isinstance(rows, list):
-            raise ValueError("JSON scan data must include a hosts array.")
+            raise ValueError("JSON scan data must include a hosts or devices array.")
+
+        def clean_text(value: Any, limit: int = 300) -> str:
+            return str(value or "").strip()[:limit]
+
         hosts = []
         for row in rows[:1000]:
             if not isinstance(row, dict):
                 continue
-            address = str(row.get("address") or row.get("ip") or row.get("host") or "").strip()[:253]
-            if address:
-                hostnames = row.get("hostnames", [])
-                ports = row.get("ports", [])
-                hosts.append({
-                    "address": address,
-                    "hostname": str(row.get("hostname", ""))[:253],
-                    "hostnames": hostnames[:50] if isinstance(hostnames, list) else [],
-                    "ports": ports[:500] if isinstance(ports, list) else [],
-                })
+            device = row.get("device", {})
+            device = device if isinstance(device, dict) else {}
+            address = clean_text(
+                row.get("address") or row.get("ip") or row.get("host")
+                or row.get("ip_address") or device.get("ip_address")
+                or device.get("ip") or device.get("address"),
+                253,
+            )
+            if not address:
+                continue
+
+            hostname = clean_text(
+                row.get("hostname") or device.get("hostname") or device.get("name"),
+                253,
+            )
+            hostnames_raw = row.get("hostnames", [])
+            hostnames = [
+                clean_text(item, 253)
+                for item in hostnames_raw[:50]
+                if isinstance(item, str) and clean_text(item, 253)
+            ] if isinstance(hostnames_raw, list) else []
+            if hostname and hostname not in hostnames:
+                hostnames.insert(0, hostname)
+            hostnames = hostnames[:50]
+
+            ports_raw = row.get("ports") or row.get("open_ports") or []
+            ports = []
+            if isinstance(ports_raw, list):
+                for port_row in ports_raw[:500]:
+                    raw_port = port_row.get("port", 0) if isinstance(port_row, dict) else port_row
+                    try:
+                        port_number = int(raw_port)
+                    except (TypeError, ValueError):
+                        continue
+                    if not 1 <= port_number <= 65535:
+                        continue
+                    item = {"port": port_number}
+                    if isinstance(port_row, dict):
+                        for key, limit in (
+                            ("protocol", 8), ("state", 20), ("service", 80),
+                            ("product", 100), ("version", 100), ("banner", 1000),
+                        ):
+                            if port_row.get(key) is not None:
+                                item[key] = clean_text(port_row.get(key), limit)
+                    ports.append(item)
+
+            metadata: dict[str, Any] = {}
+            device_metadata = {}
+            for key, limit in (
+                ("ip_address", 253), ("name", 253), ("hostname", 253),
+                ("os", 120), ("os_version", 120), ("mac_address", 40),
+            ):
+                if device.get(key) is not None:
+                    device_metadata[key] = clean_text(device.get(key), limit)
+            if device_metadata:
+                metadata["device"] = device_metadata
+
+            for key, limit in (("os", 120), ("os_version", 120), ("ttl", 20)):
+                value = row.get(key, device.get(key))
+                if value is not None:
+                    metadata[key] = clean_text(value, limit)
+
+            smb_rows = row.get("smb_findings")
+            if isinstance(smb_rows, list):
+                safe_smb = []
+                for item in smb_rows[:200]:
+                    if not isinstance(item, dict):
+                        continue
+                    cleaned = {
+                        key: clean_text(item.get(key), 120)
+                        for key in ("domain", "workgroup", "hostname", "os")
+                        if item.get(key) is not None
+                    }
+                    if cleaned:
+                        safe_smb.append(cleaned)
+                if safe_smb:
+                    metadata["smb_findings"] = safe_smb
+
+            web_rows = row.get("web_findings")
+            if isinstance(web_rows, list):
+                safe_web = []
+                for item in web_rows[:200]:
+                    if not isinstance(item, dict):
+                        continue
+                    cleaned = {
+                        key: clean_text(item.get(key), limit)
+                        for key, limit in (
+                            ("url", 1000), ("server", 200), ("title", 200),
+                            ("status", 20),
+                        )
+                        if item.get(key) is not None
+                    }
+                    technologies = item.get("technologies")
+                    if isinstance(technologies, list):
+                        cleaned["technologies"] = [
+                            clean_text(value, 120) for value in technologies[:30]
+                            if isinstance(value, str) and clean_text(value, 120)
+                        ]
+                    if cleaned:
+                        safe_web.append(cleaned)
+                if safe_web:
+                    metadata["web_findings"] = safe_web
+
+            banners = row.get("banners")
+            if isinstance(banners, list):
+                metadata["banners"] = [
+                    clean_text(value, 1000) for value in banners[:200]
+                    if isinstance(value, str) and clean_text(value, 1000)
+                ]
+
+            technologies = row.get("technologies")
+            if isinstance(technologies, list):
+                metadata["technologies"] = [
+                    clean_text(value, 120) for value in technologies[:100]
+                    if isinstance(value, str) and clean_text(value, 120)
+                ]
+
+            hosts.append({
+                "address": address,
+                "hostname": hostname,
+                "hostnames": hostnames,
+                "ports": ports,
+                "metadata": metadata,
+            })
         return hosts
 
     @staticmethod
