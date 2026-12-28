@@ -1682,11 +1682,14 @@ class EngagementStudioPage(WorkspacePage):
         self.finding_cvss.setPlaceholderText("CVSS 0.0–10.0")
         update_finding_button = QPushButton("Update Finding")
         update_finding_button.clicked.connect(self.update_finding)
+        ai_guidance_button = QPushButton("AI Review Guidance")
+        ai_guidance_button.clicked.connect(self.request_finding_guidance)
         review_row.addWidget(self.finding_id, 2)
         review_row.addWidget(self.finding_status)
         review_row.addWidget(self.finding_tags, 1)
         review_row.addWidget(self.finding_cvss)
         review_row.addWidget(update_finding_button)
+        review_row.addWidget(ai_guidance_button)
         root.addLayout(review_row)
 
         cve_row = QHBoxLayout()
@@ -1915,6 +1918,46 @@ class EngagementStudioPage(WorkspacePage):
             self.status.setText("Finding updated: " + str(result.get("finding", {}).get("status", ""))),
             self.refresh_engagement_data(),
         ), failure=lambda err: self.status.setText("Could not update finding: " + err))
+
+    def request_finding_guidance(self) -> None:
+        engagement_id = self._engagement_id()
+        finding_id = self.finding_id.text().strip()
+        if not engagement_id or not finding_id:
+            self.status.setText("Select an engagement and enter a finding ID first.")
+            return
+        if not self.confirm(
+            self,
+            "Share finding with AI for review",
+            "Send this finding's title, severity, description, evidence, recommendation, and linked asset metadata "
+            "to your configured AI provider to draft review guidance?\n\n"
+            "VibeSec redacts common secret patterns and treats all evidence as untrusted. "
+            "No commands, scans, or network actions will run. Review the AI response before using it.",
+        ):
+            return
+        self.status.setText("Requesting evidence-grounded AI review guidance...")
+        self.api(
+            "POST",
+            "/api/v42/findings/ai-guidance",
+            {
+                "engagement_id": engagement_id,
+                "finding_id": finding_id,
+                "provider": "auto",
+                "share_confirmed": True,
+            },
+            success=self._finding_guidance_received,
+            failure=lambda err: self.status.setText("AI finding guidance failed: " + err),
+            timeout=90.0,
+        )
+
+    def _finding_guidance_received(self, result: dict) -> None:
+        self.output.setPlainText(
+            "AI FINDING REVIEW GUIDANCE\n"
+            + "Provider: " + str(result.get("provider", "configured provider")) + "\n"
+            + "Human review required: " + str(result.get("requires_human_review", True)) + "\n"
+            + "No execution performed: " + str(not result.get("execution_performed", False)) + "\n\n"
+            + str(result.get("guidance", "No guidance returned."))
+        )
+        self.status.setText("AI guidance drafted. Validate each statement against the evidence before applying it.")
 
     def analyze_engagement(self) -> None:
         engagement_id = self._engagement_id()

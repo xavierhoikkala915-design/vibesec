@@ -29,6 +29,7 @@ from .v42.engagement_store import EngagementStore
 from .v42.nvd import NVDClient
 from .v42.project_bundle import decrypt_project_bundle, encrypt_project_bundle
 from .v42.reporting import export_report
+from .v42.recommendations import build_finding_guidance_prompt
 from .v42.llm_concurrency import LLMRequestLimiter
 
 
@@ -689,6 +690,46 @@ class V33Handler(BaseHTTPRequestHandler):
                         action["status"] = "blocked"
                         action["error"] = str(exc)[:1000]
                     return self._error("Approved plan step was blocked: " + str(exc), 403)
+            if path == "/api/v42/findings/ai-guidance":
+                if data.get("share_confirmed") is not True:
+                    return self._error("Confirm sharing this finding with the configured AI provider.", 403)
+                engagement_id = str(data.get("engagement_id", ""))
+                finding_id = str(data.get("finding_id", ""))
+                if not engagement_id or not finding_id:
+                    return self._error("engagement_id and finding_id are required.")
+                if not any(row["id"] == engagement_id for row in ENGAGEMENTS.list_engagements()):
+                    return self._error("Engagement does not exist.")
+                findings = ENGAGEMENTS.search_findings(engagement_id=engagement_id, limit=500)
+                finding = next((row for row in findings if str(row.get("id")) == finding_id), None)
+                if finding is None:
+                    return self._error("Finding was not found in the selected engagement.", 404)
+                asset = None
+                asset_id = str(finding.get("asset_id") or "")
+                if asset_id:
+                    asset = next(
+                        (row for row in ENGAGEMENTS.list_assets(engagement_id) if str(row.get("id")) == asset_id),
+                        None,
+                    )
+                prompt = build_finding_guidance_prompt(finding, asset)
+                reply = _call_v32_chat({
+                    "prompt": prompt,
+                    "history": [],
+                    "provider": str(data.get("provider", "auto"))[:40],
+                    "persona": "pentest",
+                    "target": "",
+                    "screen": False,
+                })
+                guidance = str(reply.get("reply", ""))[:12000]
+                if not guidance.strip():
+                    return self._error("The configured AI provider returned empty finding guidance.", 502)
+                EVENTS("finding_guidance", "Drafted AI review guidance for one finding.", finding_id=finding_id)
+                return self._json({
+                    "finding_id": finding_id,
+                    "guidance": guidance,
+                    "provider": reply.get("provider", "v3.2 AI backend"),
+                    "requires_human_review": True,
+                    "execution_performed": False,
+                })
             if path == "/api/v42/analysis/ai-summary":
                 engagement_id = str(data.get("engagement_id", ""))
                 if not engagement_id:
