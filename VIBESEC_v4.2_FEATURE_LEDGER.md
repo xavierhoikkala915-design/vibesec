@@ -45,7 +45,7 @@
 | Keyword/category search across services, findings, CVEs, and assets | Foundation added: finding keyword/tag filters in API and UI; cross-entity category search still planned |
 | Move assets between engagements | Foundation added: move API also moves linked findings, notes, and scan history |
 | Manual finding-to-CVE association | Foundation added |
-| Engagement notes and evidence attachments | Foundation added on staging: bounded 5 MB files, safe generated storage names, SHA-256 integrity checks, engagement-scoped APIs, desktop attach/download/delete controls; metadata follows asset moves, encrypted project transfer and guided report indexes |
+| Engagement notes and evidence attachments | Foundation added on staging: bounded 5 MB files, safe generated storage names, SHA-256 integrity checks, engagement-scoped APIs, desktop attach/download/delete controls, per-asset/per-finding link selectors, and IDs in the engagement summary; metadata follows asset moves, encrypted project transfer and guided report indexes |
 | Import third-party scan results | Foundation added on staging: Nmap XML, normalized JSON, CSV, and LLMtary nested `device`/`open_ports` JSON; allowlisted OS/SMB/web observations are retained and credential-like fields discarded |
 | View original/raw scan output | Planned UI integration; bounded scan summaries are stored |
 | Avoid accidentally rerunning the same scan | Foundation added: per-asset/tool/profile cooldown fingerprint |
