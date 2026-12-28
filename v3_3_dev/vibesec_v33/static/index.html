@@ -82,7 +82,19 @@ body.no-motion *,body.no-motion *::before,body.no-motion *::after{transition:non
         </div>
         <div class="quickPrompts"><button onclick="setChatPrompt('Explain this error and give me a step-by-step fix:\n')">Debug an error</button><button onclick="setChatPrompt('Review this code for bugs, edge cases, and improvements:\n')">Review code</button><button onclick="setChatPrompt('Analyze this data, summarize patterns, and state any assumptions:\n')">Analyze data</button><button onclick="setChatPrompt('Help me plan a safe, authorized security assessment for this in-scope lab:\n')">Plan a security test</button></div>
         <textarea id="chatTabPrompt" placeholder="Ask anything about coding, data, debugging, or your authorized project…"></textarea>
-        <div class="row wrap" style="margin-top:9px"><button class="primary grow" id="chatTabSend" onclick="sendChatTabMessage()">Send to VibeSec ↗</button><button class="ghost" onclick="exportChatTab()">Export Chat</button><button class="ghost" onclick="newChatTab()">New Chat</button><span class="muted tiny">Enter to send · Shift+Enter for a new line</span></div>
+        <div class="row wrap" style="margin-top:9px">
+          <button class="small ghost" id="chatScreenButton" type="button" onclick="toggleChatScreenShare()">▣ Share screen: OFF</button>
+          <span class="muted tiny" id="chatScreenStatus">Screen access is off. Your screen is never sent unless you enable sharing.</span>
+        </div>
+        <div class="row wrap" style="margin-top:9px">
+          <button class="primary grow" id="chatTabSend" onclick="sendChatTabMessage()">Send to VibeSec ↗</button>
+          <button class="ghost" id="chatTabStop" onclick="stopChatGeneration()" disabled>Stop</button>
+          <button class="ghost" id="chatTabRegenerate" onclick="regenerateChatTabReply()" disabled>Regenerate</button>
+          <button class="ghost" id="chatTabCopy" onclick="copyChatTabReply()" disabled>Copy reply</button>
+          <button class="ghost" onclick="exportChatTab()">Export Chat</button>
+          <button class="ghost" onclick="newChatTab()">New Chat</button>
+          <span class="muted tiny">Enter to send · Shift+Enter for a new line</span>
+        </div>
       </div>
     </section>
     <aside class="right">
@@ -435,11 +447,12 @@ async function api(path, body) {
   if (!response.ok) throw new Error(value.error || ("HTTP " + response.status));
   return value;
 }
-async function streamAssistant(payload,onMeta,onDelta) {
+async function streamAssistant(payload,onMeta,onDelta,signal) {
   const response=await fetch("/api/assistant/stream",{
     method:"POST",
     headers:{"Content-Type":"application/json","X-VibeSec-Token":VIBESEC_TOKEN},
-    body:JSON.stringify(payload)
+    body:JSON.stringify(payload),
+    signal
   });
   if(!response.ok){const detail=await response.json().catch(()=>({}));throw new Error(detail.error||("HTTP "+response.status));}
   if(!response.body)throw new Error("This browser does not support streamed AI output.");
@@ -474,6 +487,12 @@ function showResult(id, value) {
 function status(id, text) { document.getElementById(id).textContent = text; }
 
 let chatTabHistory = [];
+let chatScreenStream = null;
+let chatScreenVideo = null;
+let chatScreenEnabled = false;
+let chatStreamController = null;
+let chatTabLastPrompt = "";
+let chatTabLastReply = "";
 let webPreferences = {theme:"cyan",compact:false,motion:true,defaultView:"chat",defaultProvider:"auto"};
 function switchWorkspaceTab(name) {
   const chat = document.getElementById("chatWorkspace");
@@ -882,13 +901,99 @@ function newChatTab() {
   document.getElementById("chatTabStatus").textContent="New conversation.";
   document.getElementById("chatTabPrompt").focus();
 }
-async function sendChatTabMessage() {
+async function toggleChatScreenShare() {
+  const button=document.getElementById("chatScreenButton");
+  const label=document.getElementById("chatScreenStatus");
+  if(chatScreenStream) {
+    stopChatScreenShare();
+    return;
+  }
+  try {
+    if(!navigator.mediaDevices?.getDisplayMedia) throw new Error("Screen sharing is not supported in this browser.");
+    chatScreenStream=await navigator.mediaDevices.getDisplayMedia({video:{width:{ideal:1280},height:{ideal:800}},audio:false});
+    chatScreenVideo=document.createElement("video");
+    chatScreenVideo.muted=true;chatScreenVideo.autoplay=true;chatScreenVideo.playsInline=true;
+    chatScreenVideo.srcObject=chatScreenStream;
+    chatScreenVideo.style.display="none";
+    document.body.appendChild(chatScreenVideo);
+    await chatScreenVideo.play();
+    chatScreenEnabled=true;
+    button.textContent="▣ Stop screen share: ON";
+    button.classList.add("primary");
+    label.textContent="Screen shared. A still image is included only when you send a chat message.";
+    const track=chatScreenStream.getVideoTracks()[0];
+    if(track)track.addEventListener("ended",stopChatScreenShare,{once:true});
+  } catch(error) {
+    stopChatScreenShare();
+    label.textContent="Screen share was not started: "+error.message;
+  }
+}
+function stopChatScreenShare() {
+  if(chatScreenStream)chatScreenStream.getTracks().forEach(track=>track.stop());
+  chatScreenStream=null;chatScreenEnabled=false;
+  if(chatScreenVideo){chatScreenVideo.pause();chatScreenVideo.srcObject=null;chatScreenVideo.remove();chatScreenVideo=null;}
+  const button=document.getElementById("chatScreenButton");
+  const label=document.getElementById("chatScreenStatus");
+  if(button){button.textContent="▣ Share screen: OFF";button.classList.remove("primary");}
+  if(label)label.textContent="Screen access is off. Your screen is never sent unless you enable sharing.";
+}
+async function captureChatScreenImage() {
+  if(!chatScreenEnabled||!chatScreenStream||!chatScreenVideo) return null;
+  const video=chatScreenVideo;
+  if(video.readyState<2 || !video.videoWidth) {
+    await new Promise((resolve,reject)=>{
+      const timer=setTimeout(()=>reject(new Error("The shared screen is not ready yet.")),4000);
+      video.addEventListener("loadeddata",()=>{clearTimeout(timer);resolve();},{once:true});
+    });
+  }
+  const scale=Math.min(1,1100/Math.max(video.videoWidth,video.videoHeight));
+  const canvas=document.createElement("canvas");
+  canvas.width=Math.max(1,Math.round(video.videoWidth*scale));
+  canvas.height=Math.max(1,Math.round(video.videoHeight*scale));
+  canvas.getContext("2d",{alpha:false}).drawImage(video,0,0,canvas.width,canvas.height);
+  let blob=await new Promise((resolve,reject)=>canvas.toBlob(value=>value?resolve(value):reject(new Error("Could not capture the shared screen.")),"image/jpeg",0.64));
+  if(blob.size>760000) {
+    const factor=Math.sqrt(760000/blob.size)*0.92;
+    canvas.width=Math.max(1,Math.round(canvas.width*factor));
+    canvas.height=Math.max(1,Math.round(canvas.height*factor));
+    const context=canvas.getContext("2d",{alpha:false});
+    context.drawImage(video,0,0,canvas.width,canvas.height);
+    blob=await new Promise((resolve,reject)=>canvas.toBlob(value=>value?resolve(value):reject(new Error("Could not compress the screen capture.")),"image/jpeg",0.58));
+  }
+  if(blob.size>780000) throw new Error("The screen capture is too large. Share a smaller window or reduce your display resolution.");
+  const dataUrl=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(new Error("Could not encode the screen capture."));reader.readAsDataURL(blob);});
+  return dataUrl.split(",")[1];
+}
+function stopChatGeneration() {
+  if(chatStreamController) {
+    chatStreamController.abort();
+    document.getElementById("chatTabStatus").textContent="Stopping response…";
+  }
+}
+async function copyChatTabReply() {
+  if(!chatTabLastReply)return;
+  try {
+    await navigator.clipboard.writeText(chatTabLastReply);
+    document.getElementById("chatTabStatus").textContent="Latest reply copied.";
+  } catch(error) { document.getElementById("chatTabStatus").textContent="Clipboard unavailable: "+error.message; }
+}
+function regenerateChatTabReply() {
+  if(!chatTabLastPrompt||chatStreamController)return;
   const box=document.getElementById("chatTabPrompt");
-  const prompt=box.value.trim();
+  box.value=chatTabLastPrompt;
+  sendChatTabMessage({regenerate:true});
+}
+async function sendChatTabMessage(options={}) {
+  const box=document.getElementById("chatTabPrompt");
+  const prompt=(options.regenerate?chatTabLastPrompt:box.value).trim();
   if(!prompt)return;
   const button=document.getElementById("chatTabSend");
+  if(chatStreamController)return;
   button.disabled=true;
-  appendChatTabBubble("user",prompt,"You");
+  document.getElementById("chatTabStop").disabled=false;
+  document.getElementById("chatTabRegenerate").disabled=true;
+  document.getElementById("chatTabCopy").disabled=true;
+  if(!options.regenerate) appendChatTabBubble("user",prompt,"You");
   box.value="";
   document.getElementById("chatTabStatus").textContent="Connecting to AI…";
   const feed=document.getElementById("chatTabFeed");
@@ -897,31 +1002,53 @@ async function sendChatTabMessage() {
   const body=document.createElement("div");body.textContent="";
   bubble.append(meta,body);feed.appendChild(bubble);feed.scrollTop=feed.scrollHeight;
   let reply="";
+  let image_b64=null;
+  const controller=new AbortController();
+  chatStreamController=controller;
   try {
+    if(chatScreenEnabled) {
+      document.getElementById("chatTabStatus").textContent="Capturing shared screen…";
+      image_b64=await captureChatScreenImage();
+    }
+    const requestHistory=options.regenerate?chatTabHistory.slice(0,-2):chatTabHistory.slice(-10);
     const result=await streamAssistant({
       prompt,
       mode:document.getElementById("chatTabMode").value,
       provider:document.getElementById("chatTabProvider").value,
-      history:chatTabHistory.slice(-10),
+      history:requestHistory,
       context:"",
-      target:""
+      target:"",
+      image_b64
     },provider=>{meta.textContent="VIBESEC · "+provider;document.getElementById("chatTabStatus").textContent="Generating · "+provider;},
-    chunk=>{reply+=chunk;body.textContent=reply;feed.scrollTop=feed.scrollHeight;});
+    chunk=>{reply+=chunk;body.textContent=reply;feed.scrollTop=feed.scrollHeight;},controller.signal);
     reply=result.reply||reply;
     meta.textContent="VIBESEC · "+(result.provider||"AI");
+    chatTabLastPrompt=prompt;
+    chatTabLastReply=reply;
     chatTabHistory.push({role:"user",text:prompt},{role:"ai",text:reply});
     chatTabHistory=chatTabHistory.slice(-12);
-    document.getElementById("chatTabStatus").textContent="Response complete · "+(result.provider||"AI");
+    document.getElementById("chatTabRegenerate").disabled=false;
+    document.getElementById("chatTabCopy").disabled=!reply;
+    document.getElementById("chatTabStatus").textContent="Response complete · "+(result.provider||"AI")+(image_b64?" · screen analyzed":"");
     document.getElementById("chatConnection").textContent="AI bridge connected";
     document.getElementById("chatConnection").classList.add("ok");
   } catch(error) {
-    body.textContent=reply ? reply+"\\n\\n[Stream interrupted: "+error.message+"]" : "The AI request could not complete: "+error.message+"\\n\\nCheck that the VibeSec AI bridge is running and a provider key is configured. Browser Lab does not need to be started.";
-    document.getElementById("chatTabStatus").textContent="AI bridge unavailable";
+    if(error.name==="AbortError") {
+      body.textContent=reply?reply+"\\n\\n[Generation stopped.]":"Generation stopped.";
+      document.getElementById("chatTabStatus").textContent="Generation stopped.";
+      if(reply) {chatTabLastPrompt=prompt;chatTabLastReply=reply;document.getElementById("chatTabCopy").disabled=false;}
+    } else {
+      body.textContent=reply?reply+"\\n\\n[Stream interrupted: "+error.message+"]":"The AI request could not complete: "+error.message+"\\n\\nCheck that the VibeSec AI bridge is running and a provider key is configured. Browser Lab does not need to be started.";
+      document.getElementById("chatTabStatus").textContent="AI bridge unavailable";
+    }
   } finally {
+    if(chatStreamController===controller)chatStreamController=null;
     button.disabled=false;
+    document.getElementById("chatTabStop").disabled=true;
     box.focus();
   }
 }
+window.addEventListener("beforeunload",stopChatScreenShare);
 
 function copyToolInstallGuide() {
   const text = document.getElementById("toolInstallGuide").textContent;
