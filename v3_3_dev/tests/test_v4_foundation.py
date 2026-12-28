@@ -105,6 +105,46 @@ class VibeSecV4FoundationTests(unittest.TestCase):
         self.assertIn("fetch('/chat/stream'", legacy_ui)
         self.assertIn("vibesec-chat-stream-delta", legacy_ui)
 
+    def test_web_chat_screen_vision_is_explicit_and_uses_authenticated_stream(self):
+        source = (ROOT / "vibesec_v33" / "static" / "index.html").read_text(encoding="utf-8")
+        self.assertIn('id="chatScreenButton"', source)
+        self.assertIn('Share screen: OFF', source)
+        self.assertIn("let chatScreenEnabled = false", source)
+        self.assertIn("navigator.mediaDevices?.getDisplayMedia", source)
+        self.assertIn("async function captureChatScreenImage()", source)
+        self.assertIn("image_b64", source)
+        self.assertIn('fetch("/api/assistant/stream"', source)
+        self.assertIn("stopChatGeneration()", source)
+        self.assertIn("regenerateChatTabReply()", source)
+        self.assertIn("copyChatTabReply()", source)
+
+    def test_native_desktop_screen_context_is_opt_in(self):
+        source = (ROOT / "desktop" / "workspaces.py").read_text(encoding="utf-8")
+        chat = source[source.index("class AIStudioPage"):source.index("class ChromeCompanionPage")]
+        self.assertIn("self._screen_context_enabled = False", chat)
+        self.assertIn('QPushButton("Screen context: OFF")', chat)
+        self.assertIn("self.screen_context_button.setCheckable(True)", chat)
+        self.assertIn("def _capture_primary_screen_b64()", chat)
+        self.assertIn('"image_b64": image_b64', chat)
+        self.assertIn("def copy_last_reply(self)", chat)
+        self.assertIn("def regenerate_last_reply(self)", chat)
+
+    def test_legacy_screen_vision_requires_explicit_share_toggle(self):
+        source = (ROOT.parent / "v3_ui.html").read_text(encoding="utf-8")
+        self.assertIn('id="shareBtn" onclick="startScreen()">▣ Share screen: OFF', source)
+        self.assertIn('id="screenAttachState">Screen context: OFF', source)
+        self.assertNotIn('id="sendScreen"', source)
+        self.assertIn("options.attachScreen===undefined?!!screenStream:!!options.attachScreen", source)
+        self.assertIn("async function captureFrame()", source)
+
+    def test_v4_chat_modes_choose_appropriate_ai_personas(self):
+        source = (ROOT / "vibesec_v33" / "server.py").read_text(encoding="utf-8")
+        self.assertIn('def _assistant_persona(mode: str)', source)
+        self.assertIn('"code": "vibecoder"', source)
+        self.assertIn('"chat": "fast"', source)
+        self.assertIn('"findings": "bugbounty"', source)
+        self.assertIn('"persona": _assistant_persona(mode)', source)
+
     def test_assistant_chat_modes_are_server_supported(self):
         source = (ROOT / "vibesec_v33" / "server.py").read_text(encoding="utf-8")
         self.assertIn('"chat": "You are VibeSec Chat', source)
