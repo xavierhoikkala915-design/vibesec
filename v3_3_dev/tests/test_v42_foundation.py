@@ -519,6 +519,7 @@ class VibeSec42FoundationTests(unittest.TestCase):
             markdown_text = Path(markdown["path"]).read_text(encoding="utf-8")
             self.assertIn("Evidence Attachments", markdown_text)
             self.assertIn("Attachment files remain in the local evidence store", markdown_text)
+            self.assertNotIn("super-secret-token", markdown_text)
 
     def test_reports_exclude_unverified_findings_by_default(self):
         from vibesec_v33.v42.reporting import export_report

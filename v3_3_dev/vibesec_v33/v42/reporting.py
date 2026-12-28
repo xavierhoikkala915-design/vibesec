@@ -31,6 +31,14 @@ def _safe_csv_cell(value: Any) -> str:
     return text
 
 
+def _markdown_safe(value: Any) -> str:
+    """Escape user-supplied metadata before adding it to a Markdown report."""
+    text = redact_output(str(value if value is not None else ""))
+    for character in ("\\", chr(96), "*", "_", "[", "]", "|"):
+        text = text.replace(character, "\\" + character)
+    return text.replace("<", "&lt;").replace(">", "&gt;").replace("\r", " ").replace("\n", " ")
+
+
 def _safe_evidence_attachments(rows: list[dict] | None) -> list[dict]:
     if rows is None:
         return []
@@ -51,11 +59,11 @@ def _safe_evidence_attachments(rows: list[dict] | None) -> list[dict]:
             "id": str(row.get("id") or "")[:64],
             "asset_id": str(row.get("asset_id") or "")[:64],
             "finding_id": str(row.get("finding_id") or "")[:64],
-            "filename": str(row.get("filename") or "evidence")[:160],
+            "filename": redact_output(str(row.get("filename") or "evidence"))[:160],
             "media_type": str(row.get("media_type") or "application/octet-stream")[:100],
             "size_bytes": size_bytes,
             "sha256": digest,
-            "description": str(row.get("description") or "")[:1000],
+            "description": redact_output(str(row.get("description") or ""))[:1000],
             "created_at": str(row.get("created_at") or "")[:40],
         })
     return safe
@@ -178,10 +186,10 @@ def export_report(
         if safe_attachments:
             for item in safe_attachments:
                 lines.extend([
-                    f"- {item['filename']} · {item['media_type']} · {item['size_bytes']} bytes",
+                    f"- {_markdown_safe(item['filename'])} · {_markdown_safe(item['media_type'])} · {item['size_bytes']} bytes",
                     f"  - SHA-256: {item['sha256'] or 'Unavailable'}",
-                    f"  - Finding: {item['finding_id'] or 'Engagement-level'} · Asset: {item['asset_id'] or 'Not linked'}",
-                    f"  - Description: {item['description'] or 'Not supplied'}",
+                    f"  - Finding: {_markdown_safe(item['finding_id'] or 'Engagement-level')} · Asset: {_markdown_safe(item['asset_id'] or 'Not linked')}",
+                    f"  - Description: {_markdown_safe(item['description'] or 'Not supplied')}",
                 ])
         else:
             lines.append("_No evidence attachments are linked to this engagement._")
