@@ -741,6 +741,7 @@ class V33Handler(BaseHTTPRequestHandler):
                     "findings": ENGAGEMENTS.search_findings(engagement_id=engagement_id, limit=500),
                     "scans": ENGAGEMENTS.list_scans(engagement_id),
                     "notes": ENGAGEMENTS.list_notes(engagement_id),
+                    "evidence_attachments": ENGAGEMENTS.export_evidence_attachments(engagement_id),
                 }
                 encrypted = encrypt_project_bundle(payload, str(data.get("passphrase", "")))
                 filename = "vibesec-project-" + engagement_id[:12] + ".v42"
@@ -807,14 +808,24 @@ class V33Handler(BaseHTTPRequestHandler):
                         ENGAGEMENTS.finish_scan(scan["id"], status, str(item.get("output_summary", ""))[:4000])
                         imported_scans += 1
                 imported_findings = 0
+                finding_map = {}
                 for item in payload.get("findings", [])[:5000]:
                     if not isinstance(item, dict):
                         continue
                     copy = dict(item)
                     copy["engagement_id"] = created["id"]
                     copy["asset_id"] = asset_map.get(str(item.get("asset_id", "")))
-                    ENGAGEMENTS.add_finding(copy)
+                    new_finding = ENGAGEMENTS.add_finding(copy)
+                    old_finding_id = str(item.get("id") or "")
+                    if old_finding_id:
+                        finding_map[old_finding_id] = new_finding["id"]
                     imported_findings += 1
+                imported_evidence = ENGAGEMENTS.import_evidence_attachments(
+                    created["id"],
+                    payload.get("evidence_attachments", []),
+                    asset_id_map=asset_map,
+                    finding_id_map=finding_map,
+                )
                 EVENTS("engagement", "Imported an encrypted VibeSec 4.2 project bundle.", engagement=created["name"])
                 return self._json({
                     "engagement": created,
@@ -822,6 +833,7 @@ class V33Handler(BaseHTTPRequestHandler):
                     "findings_imported": imported_findings,
                     "notes_imported": imported_notes,
                     "scans_imported": imported_scans,
+                    "evidence_attachments_imported": imported_evidence,
                 })
             if path == "/api/v42/report/export":
                 engagement_id = str(data.get("engagement_id", ""))

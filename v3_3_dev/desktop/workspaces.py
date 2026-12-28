@@ -49,7 +49,10 @@ def _api_call(method: str, path: str, payload: dict | None = None, timeout: floa
     request = urllib.request.Request(APP_URL + path, data=data, headers=headers, method=method)
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
-            value = json_module.loads(response.read(2 * 1024 * 1024).decode("utf-8"))
+            response_limit = 16 * 1024 * 1024 if path == "/api/v42/project/export" else 2 * 1024 * 1024
+            value = json_module.loads(response.read(response_limit + 1).decode("utf-8"))
+            if response_limit < len(json_module.dumps(value, ensure_ascii=False, default=str).encode("utf-8")):
+                raise RuntimeError("VibeSec response exceeded the configured size limit.")
     except urllib.error.HTTPError as exc:
         detail = exc.read(4000).decode("utf-8", errors="replace")
         try:
