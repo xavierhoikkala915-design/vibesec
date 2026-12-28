@@ -91,7 +91,7 @@ def main() -> int:
         "stripeOneTimeUrl", "stripeMonthlyUrl", "ethicalAdsPublisher",
         "sponsorInquiryUrl", "sponsorName", "sponsorDescription", "sponsorUrl",
     ):
-        if not re.search(r"\\b" + re.escape(key) + r"\\s*:", config):
+        if not re.search(r"\b" + re.escape(key) + r"\s*:", config):
             errors.append(f"public config missing key: {key}")
     if re.search(r"(?:sk_live_|sk_test_|whsec_|gh[pousr]_[A-Za-z0-9]{20,})", config):
         errors.append("secret-like credential found in public config.js")
@@ -107,7 +107,7 @@ def main() -> int:
         result = subprocess.run([node, "--check", str(ROOT / "config.js")], capture_output=True, text=True)
         if result.returncode:
             errors.append("config.js syntax error: " + result.stderr.strip())
-        script_blocks = re.findall(r"<script>([\\s\\S]*?)</script>", html)
+        script_blocks = re.findall(r"<script>([\s\S]*?)</script>", html)
         if not script_blocks:
             errors.append("homepage inline JavaScript block was not found")
         for index, script in enumerate(script_blocks):
@@ -119,7 +119,7 @@ def main() -> int:
                 errors.append(f"inline script {index + 1} syntax error: {result.stderr.strip()}")
 
     if errors:
-        print("\\n".join("- " + error for error in errors))
+        print("\n".join("- " + error for error in errors))
         return 1
 
     print("Website validation passed.")
