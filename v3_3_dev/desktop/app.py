@@ -10,9 +10,9 @@ import webbrowser
 from pathlib import Path
 
 from PySide6.QtCore import QProcess, QTimer, Qt, Signal, QObject, QUrl
-from PySide6.QtGui import QAction, QDesktopServices, QFont
+from PySide6.QtGui import QAction, QDesktopServices, QFont, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
-    QApplication, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit,
+    QApplication, QComboBox, QDialog, QFrame, QHBoxLayout, QLabel, QLineEdit,
     QMainWindow, QMessageBox, QPushButton, QPlainTextEdit, QScrollArea, QStackedWidget,
     QVBoxLayout, QWidget, QListWidget, QListWidgetItem,
 )
@@ -852,11 +852,71 @@ class DashboardCard(QFrame):
         self.detail.setText(detail)
 
 
+class WorkspaceSwitcherDialog(QDialog):
+    """Fast keyboard-driven switcher for all top-level VibeSec workspaces."""
+
+    def __init__(self, workspace_names: list[str], parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Quick switch · VibeSec")
+        self.setModal(True)
+        self.setMinimumSize(500, 430)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(18, 18, 18, 18)
+        layout.setSpacing(10)
+        heading = QLabel("GO TO WORKSPACE")
+        heading.setObjectName("switcherHeading")
+        layout.addWidget(heading)
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("Type a workspace name…")
+        self.search.setClearButtonEnabled(True)
+        self.search.setObjectName("switcherSearch")
+        layout.addWidget(self.search)
+        self.results = QListWidget()
+        self.results.setObjectName("switcherResults")
+        for index, name in enumerate(workspace_names):
+            item = QListWidgetItem(name)
+            item.setData(Qt.ItemDataRole.UserRole, index)
+            self.results.addItem(item)
+        layout.addWidget(self.results, 1)
+        hint = QLabel("Enter to open · Esc to close · Ctrl+1–9 also works")
+        hint.setObjectName("switcherHint")
+        layout.addWidget(hint)
+        self.search.textChanged.connect(self.filter_workspaces)
+        self.search.returnPressed.connect(self.accept_first_visible)
+        self.results.itemActivated.connect(lambda _item: self.accept())
+        self.search.setFocus()
+        self.filter_workspaces("")
+
+    def filter_workspaces(self, query: str) -> None:
+        needle = str(query or "").strip().casefold()
+        first_visible = -1
+        for row in range(self.results.count()):
+            item = self.results.item(row)
+            matches = not needle or needle in item.text().casefold()
+            item.setHidden(not matches)
+            if matches and first_visible < 0:
+                first_visible = row
+        self.results.setCurrentRow(first_visible)
+
+    def accept_first_visible(self) -> None:
+        item = self.results.currentItem()
+        if item is not None and not item.isHidden():
+            self.accept()
+
+    def selected_workspace_index(self) -> int | None:
+        item = self.results.currentItem()
+        if item is None or item.isHidden():
+            return None
+        value = item.data(Qt.ItemDataRole.UserRole)
+        return int(value) if isinstance(value, int) else None
+
+
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("VibeSec AI Studio 4.1")
-        self.resize(1180, 760)
+        self.setWindowTitle("VibeSec AI Studio 4.3 · NOVA")
+        self.resize(1280, 820)
+        self.setMinimumSize(1050, 680)
         self.supervisor = BackendSupervisor(self)
         self.ai_supervisor = AIServiceSupervisor(self)
         self.supervisor.output.connect(self.append_log)
@@ -889,7 +949,20 @@ class MainWindow(QMainWindow):
         sub.setObjectName("brandSub")
         side.addWidget(brand)
         side.addWidget(sub)
-        side.addSpacing(24)
+        side.addSpacing(20)
+        nav_heading = QLabel("WORKSPACES")
+        nav_heading.setObjectName("navSectionTitle")
+        side.addWidget(nav_heading)
+        self.nav_search = QLineEdit()
+        self.nav_search.setObjectName("navSearch")
+        self.nav_search.setClearButtonEnabled(True)
+        self.nav_search.setPlaceholderText("Find a workspace…")
+        self.nav_search.setToolTip("Filter workspace navigation. Press Ctrl+K for the quick switcher.")
+        side.addWidget(self.nav_search)
+        self.switch_workspace_button = QPushButton("⌕  Quick switch     Ctrl+K")
+        self.switch_workspace_button.setObjectName("switchWorkspaceButton")
+        self.switch_workspace_button.clicked.connect(self.open_workspace_switcher)
+        side.addWidget(self.switch_workspace_button)
         self.nav = QListWidget()
         self.nav.setObjectName("navigation")
         sections = ["Dashboard", "Chat", "Built-in Browser", "Real Chrome + Extension",
@@ -899,8 +972,9 @@ class MainWindow(QMainWindow):
             item = QListWidgetItem(name)
             self.nav.addItem(item)
         self.nav.setCurrentRow(0)
+        self.nav_search.textChanged.connect(self.filter_navigation)
         side.addWidget(self.nav, 1)
-        foot = QLabel("V4.2 DEV · LINUX")
+        foot = QLabel("V4.3 NOVA PREVIEW · LINUX")
         foot.setObjectName("muted")
         side.addWidget(foot)
 
@@ -953,7 +1027,7 @@ class MainWindow(QMainWindow):
         hero_layout.setSpacing(18)
 
         hero_copy = QVBoxLayout()
-        hero_kicker = QLabel("VIBESEC 4.2  /  SECURITY WORKSTATION")
+        hero_kicker = QLabel("VIBESEC 4.3 NOVA  /  SECURITY WORKSTATION")
         hero_kicker.setObjectName("dashboardKicker")
         hero_title = QLabel("Your security workspace.\nAll in one view.")
         hero_title.setObjectName("dashboardHeadline")
@@ -1015,7 +1089,7 @@ class MainWindow(QMainWindow):
                 action_button.clicked.connect(self._open_browser_lab)
             else:
                 action_button.clicked.connect(
-                    lambda checked=False, target=nav_row: self.nav.setCurrentRow(target)
+                    lambda checked=False, target=nav_row: self.navigate_to_workspace(target)
                 )
             card_layout.addWidget(eyebrow_label)
             card_layout.addWidget(title_label)
@@ -1114,21 +1188,35 @@ class MainWindow(QMainWindow):
         self.browser_lab_page = self.workspace_pages["Built-in Browser"]
 
         self.nav.currentRowChanged.connect(self.change_page)
+        self.quick_switch_shortcut = QShortcut(QKeySequence("Ctrl+K"), self)
+        self.quick_switch_shortcut.activated.connect(self.open_workspace_switcher)
+        self.workspace_shortcuts = []
+        for shortcut_number in range(1, 10):
+            shortcut = QShortcut(QKeySequence(f"Ctrl+{shortcut_number}"), self)
+            shortcut.activated.connect(
+                lambda number=shortcut_number: self.navigate_to_workspace(number - 1)
+            )
+            self.workspace_shortcuts.append(shortcut)
         content_layout.addWidget(self.stack, 1)
 
         log_header = QHBoxLayout()
         log_label = QLabel("SERVICE ACTIVITY")
         log_label.setObjectName("cardTitle")
+        self.activity_toggle_button = QPushButton("Show activity")
+        self.activity_toggle_button.setObjectName("activityToggleButton")
+        self.activity_toggle_button.clicked.connect(self.toggle_activity_log)
         clear_button = QPushButton("Clear")
         clear_button.clicked.connect(lambda: self.log.clear())
         log_header.addWidget(log_label)
         log_header.addStretch(1)
+        log_header.addWidget(self.activity_toggle_button)
         log_header.addWidget(clear_button)
         content_layout.addLayout(log_header)
         self.log = QPlainTextEdit()
         self.log.setReadOnly(True)
-        self.log.setMaximumHeight(130)
+        self.log.setMaximumHeight(150)
         self.log.setPlaceholderText("VibeSec startup and service messages will appear here.")
+        self.log.setVisible(False)
         content_layout.addWidget(self.log)
 
         outer.addWidget(sidebar)
@@ -1138,16 +1226,30 @@ class MainWindow(QMainWindow):
             QMainWindow, QWidget { background: #10141d; color: #e8edf7; font-family: 'Inter', 'Noto Sans', sans-serif; }
             #sidebar { background: #0b0f17; border-right: 1px solid #242c3b; }
             #brand { font-size: 27px; font-weight: 800; color: #f4f7ff; padding-left: 8px; }
-            #brandSub, #muted { color: #8995aa; font-size: 11px; }
+            #brandSub, #muted { color: #a6b4c9; font-size: 12px; }
             #brandSub { padding-left: 9px; letter-spacing: 1px; }
-            #pageTitle { font-size: 27px; font-weight: 750; }
+            #navSectionTitle { color: #7f91aa; font-size: 10px; font-weight: 850; letter-spacing: 1.6px; padding: 0 4px; }
+            #navSearch { background: #111b2a; border: 1px solid #34445d; border-radius: 9px; color: #eef5ff; padding: 10px 11px; font-size: 12px; selection-background-color: #087e9c; }
+            #navSearch:focus { border: 1px solid #39bde2; }
+            #switchWorkspaceButton { background: #14243a; border: 1px solid #34516e; color: #c5e9ff; text-align: left; padding: 10px 11px; font-size: 11px; }
+            #switchWorkspaceButton:hover { background: #1a3450; border-color: #4b9cc5; }
+            #activityToggleButton { background: #17283a; border-color: #344c66; color: #b9d4e9; }
+            #pageTitle { font-size: 30px; font-weight: 800; }
             #sectionTitle { font-size: 20px; font-weight: 700; }
             #cardTitle { color: #91a0b8; font-size: 10px; font-weight: 700; letter-spacing: 1px; }
             #cardValue { font-size: 19px; font-weight: 700; color: #eaf2ff; }
             #dashboardCard { background: #171e2b; border: 1px solid #293449; border-radius: 12px; }
             #navigation { background: transparent; border: 0; outline: 0; color: #aeb9cb; }
-            #navigation::item { padding: 11px 10px; border-radius: 7px; }
-            #navigation::item:selected { background: #1d2a3e; color: #8edcff; }
+            #navigation { font-size: 12px; outline: 0; }
+            #navigation::item { padding: 12px 12px; border-radius: 8px; margin: 2px 0; }
+            #navigation::item:hover { background: #17283a; color: #edf7ff; }
+            #navigation::item:selected { background: #153a50; color: #b7efff; border-left: 3px solid #44c8ef; font-weight: 750; }
+            #switcherHeading { color: #dff6ff; font-size: 12px; font-weight: 850; letter-spacing: 1.4px; }
+            #switcherSearch { background: #111b2a; border: 1px solid #3b5873; border-radius: 9px; padding: 11px; color: #f0f6ff; font-size: 14px; }
+            #switcherResults { background: #0d1522; border: 1px solid #2c3d54; border-radius: 9px; color: #d7e8fa; font-size: 13px; }
+            #switcherResults::item { padding: 11px; border-radius: 6px; }
+            #switcherResults::item:selected { background: #17435b; color: #ffffff; }
+            #switcherHint { color: #96a8c0; font-size: 11px; }
             QPushButton { background: #202a3a; border: 1px solid #34445d; border-radius: 8px; padding: 9px 13px; color: #edf4ff; }
             QPushButton:hover { background: #29384d; }
             #primaryButton { background: #087e9c; border-color: #159dbd; font-weight: 700; }
@@ -1157,7 +1259,7 @@ class MainWindow(QMainWindow):
             #dashboardHero { background: qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #10283b,stop:.58 #17233b,stop:1 #292044); border: 1px solid #31516d; border-radius: 16px; }
             #dashboardKicker { color: #71dfff; font-size: 10px; font-weight: 850; letter-spacing: 2px; }
             #dashboardHeadline { color: #f1f7ff; font-size: 30px; font-weight: 850; }
-            #dashboardDescription { color: #a8bad2; font-size: 12px; }
+            #dashboardDescription { color: #b7c6db; font-size: 13px; }
             #dashboardStatus { color: #a5f3d0; background: #103d38; border: 1px solid #247e6e; border-radius: 13px; padding: 8px 12px; font-size: 10px; font-weight: 850; letter-spacing: 1px; }
             #dashboardStatusDetail { color: #9aabc5; font-size: 10px; }
             #dashboardSectionTitle { color: #dbe9fa; font-size: 12px; font-weight: 850; letter-spacing: 1.5px; }
@@ -1166,24 +1268,73 @@ class MainWindow(QMainWindow):
             #dashboardShortcut:hover { border: 1px solid #4c88ae; }
             #dashboardShortcutEyebrow { color: #69cfe9; font-size: 9px; font-weight: 850; letter-spacing: 1.4px; }
             #dashboardShortcutTitle { color: #edf5ff; font-size: 18px; font-weight: 800; }
-            #dashboardShortcutDescription { color: #99aac1; font-size: 10px; }
+            #dashboardShortcutDescription { color: #b0bfd4; font-size: 12px; }
             #dashboardShortcutButton { background: #1b3b54; border: 1px solid #32617f; border-radius: 7px; padding: 8px 9px; color: #c9f1ff; font-size: 9px; font-weight: 850; }
             #dashboardShortcutButton:hover { background: #245471; border-color: #5ac9ee; }
             #dashboardInfoPanel { background: #131d2b; border: 1px solid #29394e; border-radius: 12px; }
             #dashboardPanelTitle { color: #c8d9ef; font-size: 10px; font-weight: 850; letter-spacing: 1.2px; }
-            #dashboardPanelText { color: #91a3bb; font-size: 10px; }
+            #dashboardPanelText { color: #b0bfd4; font-size: 12px; }
         """)
+
+    def filter_navigation(self, query: str) -> None:
+        """Filter navigation items without changing their stack indexes."""
+        needle = str(query or "").strip().casefold()
+        visible_rows = []
+        for row in range(self.nav.count()):
+            item = self.nav.item(row)
+            matches = not needle or needle in item.text().casefold()
+            item.setHidden(not matches)
+            if matches:
+                visible_rows.append(row)
+        if visible_rows and self.nav.currentRow() not in visible_rows:
+            self.nav.setCurrentRow(visible_rows[0])
+
+    def navigate_to_workspace(self, index: int) -> None:
+        """Open a workspace by its stable row index, clearing any active filter."""
+        if 0 <= index < self.nav.count():
+            self.nav_search.clear()
+            self.nav.setCurrentRow(index)
+
+    def open_workspace_switcher(self) -> None:
+        """Open the searchable global workspace switcher (Ctrl+K)."""
+        names = [self.nav.item(row).text() for row in range(self.nav.count())]
+        dialog = WorkspaceSwitcherDialog(names, self)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            selected = dialog.selected_workspace_index()
+            if selected is not None:
+                self.navigate_to_workspace(selected)
+
+    def toggle_activity_log(self) -> None:
+        visible = not self.log.isVisible()
+        self.log.setVisible(visible)
+        self.activity_toggle_button.setText("Hide activity" if visible else "Show activity")
 
     def _open_browser_lab(self) -> None:
         """Open the isolated Browser Lab from the Dashboard shortcut."""
-        self.nav.setCurrentRow(2)
+        self.navigate_to_workspace(2)
 
     def change_page(self, index: int) -> None:
         self.stack.setCurrentIndex(max(0, index))
         item = self.nav.item(index)
         if item:
             self.page_title.setText(item.text())
-            self.page_subtitle.setText("Connected VibeSec workspace")
+            descriptions = {
+                "Dashboard": "See what is running and jump into your next task.",
+                "Chat": "Ask questions, review findings, and get help planning authorized tests.",
+                "Built-in Browser": "Use an isolated browser for approved web assessments.",
+                "Real Chrome + Extension": "Attach only the Chrome tab you explicitly choose.",
+                "JavaScript Lab": "Review and run approved snippets in the selected browser context.",
+                "Automation Center": "Build, review, and control repeatable workflows.",
+                "Security Analyzer": "Review scope, observations, and security assessment results.",
+                "Tools & Playbooks": "Understand available tools and choose reviewed workflows.",
+                "Projects": "Organize targets, notes, and assessment work.",
+                "Engagement Studio": "Manage assets, findings, evidence, and engagement status.",
+                "Findings": "Prioritize, verify, and track security findings.",
+                "Reports": "Prepare clear reports with traceable supporting evidence.",
+                "Terminal & Workspace": "Manage local project files and approved diagnostics.",
+                "Settings": "Configure appearance, integrations, and local preferences.",
+            }
+            self.page_subtitle.setText(descriptions.get(item.text(), "VibeSec workspace"))
             page = self.workspace_pages.get(item.text())
             if page is not None:
                 refreshers = {

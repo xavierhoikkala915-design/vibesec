@@ -207,5 +207,17 @@ class DesktopShellStaticTests(unittest.TestCase):
         self.assertIn("page.bring_to_front()", source)
 
 
+    def test_v43_navigation_has_search_quick_switcher_shortcuts_and_collapsible_activity(self):
+        source = DESKTOP_APP.read_text(encoding="utf-8")
+        self.assertIn("class WorkspaceSwitcherDialog(QDialog):", source)
+        self.assertIn('QShortcut(QKeySequence("Ctrl+K"), self)', source)
+        self.assertIn('QKeySequence(f"Ctrl+{shortcut_number}")', source)
+        self.assertIn("def filter_navigation(self, query: str)", source)
+        self.assertIn("item.setHidden(not matches)", source)
+        self.assertIn("def navigate_to_workspace(self, index: int)", source)
+        self.assertIn("def toggle_activity_log(self)", source)
+        self.assertIn("self.log.setVisible(False)", source)
+        self.assertIn("VibeSec AI Studio 4.3 · NOVA", source)
+
 if __name__ == "__main__":
     unittest.main()
