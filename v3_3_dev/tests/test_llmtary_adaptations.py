@@ -51,6 +51,13 @@ class LLMtaryAdaptationTests(unittest.TestCase):
 
 
 
+
+    def test_device_classifier_does_not_guess_from_missing_observations(self):
+        result = classify_device({})
+        self.assertEqual(result["device_type"], "unknown")
+        self.assertEqual(result["confidence"], "low")
+        self.assertTrue(all(score == 0 for score in result["scores"].values()))
+
     def test_device_classifier_covers_llmtary_device_families(self):
         cases = [
             ({"address": "192.168.1.1", "open_ports": [{"port": 80}, {"port": 443}, {"port": 53}]}, "router"),

@@ -193,14 +193,13 @@ def classify_device(asset: dict[str, Any]) -> dict[str, Any]:
 
     # Linux server
     linux = 0
+    windows_observed = _contains_observed_term(text, _DEVICE_TEXT_TERMS["windows"])
     if 22 in ports:
         linux += 3
-    if 445 not in ports:
-        linux += 1
-    if not _contains_observed_term(text, _DEVICE_TEXT_TERMS["windows"]):
-        linux += 1
+        if 445 not in ports and not windows_observed:
+            linux += 1
     ttl = str(_nested_observation_value(asset, "ttl") or "")
-    if "64" in ttl:
+    if "64" in ttl and (22 in ports or _contains_observed_term(os_text, _LINUX_OS_TERMS)):
         linux += 2
     if _contains_observed_term(os_text, _LINUX_OS_TERMS):
         linux += 3
@@ -232,10 +231,8 @@ def classify_device(asset: dict[str, Any]) -> dict[str, Any]:
     iot = 0
     if 23 in ports:
         iot += 3
-    if 445 not in ports:
-        iot += 1
-    if 22 not in ports:
-        iot += 1
+        if 445 not in ports and 22 not in ports:
+            iot += 2
     if _contains_observed_term(text, _DEVICE_TEXT_TERMS["iot_device"]):
         iot += 4
     base_scores["iot_device"] = iot
