@@ -409,7 +409,7 @@ class AIStudioPage(WorkspacePage):
         self.history = self.history[-12:]
         cursor = self.conversation.textCursor()
         cursor.movePosition(QTextCursor.MoveOperation.End)
-        cursor.insertText("\\n\\n" + ("—" * 48) + "\\n\\n")
+        cursor.insertText("\n\n" + ("—" * 48) + "\\n\\n")
         self.conversation.setTextCursor(cursor)
         self.prompt.clear()
         self.send_button.setEnabled(True)
