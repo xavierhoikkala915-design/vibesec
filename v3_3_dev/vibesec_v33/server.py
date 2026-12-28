@@ -29,6 +29,7 @@ from .v42.engagement_store import EngagementStore
 from .v42.nvd import NVDClient
 from .v42.project_bundle import decrypt_project_bundle, encrypt_project_bundle
 from .v42.reporting import export_report
+from .v42.llm_concurrency import LLMRequestLimiter
 
 
 def _load_or_create_token() -> str:
@@ -59,6 +60,8 @@ WORKFLOWS = WorkflowRunner(BROWSER, SCOPE, EVENTS)
 STORE = Store()
 ENGAGEMENTS = EngagementStore()
 COMMAND_EXECUTOR = CommandExecutor()
+# Adapted from LLMtary's MIT-licensed LLMSemaphore: cap concurrent AI bridge calls.
+LLM_CHAT_LIMITER = LLMRequestLimiter(max_concurrent=10)
 NVD = NVDClient()
 AGENT_PLANS: dict[str, dict] = {}
 AGENT_PLAN_LOCK = threading.RLock()
@@ -77,8 +80,9 @@ def _call_v32_chat(payload: dict) -> dict:
         method="POST",
     )
     try:
-        with urllib.request.urlopen(request, timeout=55) as response:
-            raw = response.read(2 * 1024 * 1024)
+        with LLM_CHAT_LIMITER:
+            with urllib.request.urlopen(request, timeout=55) as response:
+                raw = response.read(2 * 1024 * 1024)
         value = json.loads(raw.decode("utf-8"))
         if not isinstance(value, dict):
             raise RuntimeError("The v3.2 AI server returned an unexpected response.")

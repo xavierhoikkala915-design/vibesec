@@ -6,7 +6,7 @@ Project: https://github.com/chetstriker/LLMtary
 License: MIT  
 Author/copyright notice: the LLMtary repository's MIT license notice must be retained with any copied or adapted source distributed from that project.
 
-VibeSec 4.2 uses LLMtary as a credited feature and architecture reference for local AI-assisted security workflows, staged assessment reasoning, command review, tool inventory, and evidence-aware validation. The initial 4.2 Python service layer is written for VibeSec's existing Python/PySide6 architecture and does not copy a LLMtary source file. If a later change copies or adapts LLMtary code, it must include the upstream copyright and MIT permission notice with the distributed source.
+VibeSec 4.2 includes an adapted Python concurrency limiter based on LLMtary's `LLMSemaphore` in `lib/services/llm_service.dart`. The adaptation is used by the VibeSec AI bridge to cap concurrent backend requests at 10 and release capacity safely after errors. The upstream copyright and full MIT license are preserved in `third_party/licenses/LLMtary-MIT.txt`.
 
 ## PenPeeper
 

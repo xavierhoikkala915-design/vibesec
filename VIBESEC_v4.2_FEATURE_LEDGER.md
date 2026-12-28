@@ -127,7 +127,7 @@ The tool manager must detect availability, show purpose/version, test connectivi
 
 | Feature | Status |
 |---|---|
-| Existing VibeSec provider settings and local AI bridge | Existing |
+| Existing VibeSec provider settings and local AI bridge | Existing |\n| Bounded concurrent AI bridge requests | Foundation added: Python adaptation of LLMtary's MIT-licensed semaphore; capped at 10 concurrent calls, with exception-safe release and unit tests |
 | Ollama / LM Studio / OpenAI / Anthropic / Gemini / OpenRouter / custom endpoints | Planned provider coverage review; reuse the existing provider bridge where supported |
 | AI service/version/CVE reasoning and technology-specific analysis | Planned |
 | AI recommendations with confidence/evidence separation | Planned |
@@ -138,7 +138,7 @@ The tool manager must detect availability, show purpose/version, test connectivi
 ## G. License and attribution policy
 
 - VibeSec retains its existing GPL-3.0-only project license.
-- LLMtary is MIT-licensed. Its source may be reused only with the required copyright and license notices preserved. The initial 4.2 service layer is written for VibeSec's Python/PySide6 architecture; no LLMtary source file is copied in this foundation commit.
+- LLMtary is MIT-licensed. VibeSec now includes an adapted Python implementation of its `LLMSemaphore` concurrency pattern in `v3_3_dev/vibesec_v33/v42/llm_concurrency.py`, wired into the existing AI backend bridge. The upstream copyright and MIT license are preserved in `third_party/licenses/LLMtary-MIT.txt`.
 - PenPeeper's repository license includes a Commons Clause restriction. Credit alone does not remove that restriction. The initial 4.2 work independently implements compatible concepts and does not copy PenPeeper source. Any later source-code reuse requires separate license review or written permission from its author.
 - See `THIRD_PARTY_NOTICES.md`.
 
