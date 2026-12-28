@@ -74,6 +74,84 @@ class VibeSec42FoundationTests(unittest.TestCase):
             self.assertFalse(store.delete_evidence_attachment(first["id"], attachment["id"]))
             self.assertEqual(store.list_evidence_attachments(first["id"]), [])
 
+
+    def test_evidence_attachments_survive_encrypted_project_transfer(self):
+        from vibesec_v33.v42.project_bundle import encrypt_project_bundle, decrypt_project_bundle
+
+        with tempfile.TemporaryDirectory() as tmp:
+            source = EngagementStore(Path(tmp) / "source.db")
+            source_engagement = source.create_engagement("Source")
+            source_asset = source.add_asset(source_engagement["id"], "https://lab.example", "web_app")
+            source_finding = source.add_finding({
+                "engagement_id": source_engagement["id"],
+                "asset_id": source_asset["id"],
+                "title": "Evidence-linked issue",
+                "severity": "medium",
+                "status": "confirmed",
+            })
+            original_bytes = b"verified response header evidence"
+            source.add_evidence_attachment(
+                source_engagement["id"],
+                "headers.txt",
+                original_bytes,
+                asset_id=source_asset["id"],
+                finding_id=source_finding["id"],
+                description="Response header capture",
+            )
+            payload = {
+                "format": "vibesec-project",
+                "version": 1,
+                "evidence_attachments": source.export_evidence_attachments(source_engagement["id"]),
+            }
+            encrypted = encrypt_project_bundle(payload, "transfer-passphrase-long")
+            restored = decrypt_project_bundle(encrypted, "transfer-passphrase-long")
+
+            destination = EngagementStore(Path(tmp) / "destination.db")
+            destination_engagement = destination.create_engagement("Imported")
+            destination_asset = destination.add_asset(destination_engagement["id"], "https://lab.example", "web_app")
+            destination_finding = destination.add_finding({
+                "engagement_id": destination_engagement["id"],
+                "asset_id": destination_asset["id"],
+                "title": "Evidence-linked issue",
+                "severity": "medium",
+                "status": "confirmed",
+            })
+            imported = destination.import_evidence_attachments(
+                destination_engagement["id"],
+                restored["evidence_attachments"],
+                asset_id_map={source_asset["id"]: destination_asset["id"]},
+                finding_id_map={source_finding["id"]: destination_finding["id"]},
+            )
+            self.assertEqual(imported, 1)
+            rows = destination.list_evidence_attachments(destination_engagement["id"])
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["asset_id"], destination_asset["id"])
+            self.assertEqual(rows[0]["finding_id"], destination_finding["id"])
+            _metadata, restored_bytes = destination.read_evidence_attachment(
+                destination_engagement["id"], rows[0]["id"]
+            )
+            self.assertEqual(restored_bytes, original_bytes)
+
+    def test_evidence_bundle_import_rejects_tampered_content_and_missing_links(self):
+        import base64
+        with tempfile.TemporaryDirectory() as tmp:
+            store = EngagementStore(Path(tmp) / "evidence-import.db")
+            engagement = store.create_engagement("Import validation")
+            rows = [{
+                "filename": "proof.txt",
+                "media_type": "text/plain",
+                "sha256": "0" * 64,
+                "data_b64": base64.b64encode(b"tampered").decode("ascii"),
+            }]
+            with self.assertRaisesRegex(ValueError, "integrity"):
+                store.import_evidence_attachments(engagement["id"], rows)
+            self.assertEqual(store.list_evidence_attachments(engagement["id"]), [])
+            rows[0]["sha256"] = __import__("hashlib").sha256(b"tampered").hexdigest()
+            rows[0]["asset_id"] = "missing-source-asset"
+            with self.assertRaisesRegex(ValueError, "asset"):
+                store.import_evidence_attachments(engagement["id"], rows)
+            self.assertEqual(store.list_evidence_attachments(engagement["id"]), [])
+
     def test_evidence_file_tampering_is_detected(self):
         with tempfile.TemporaryDirectory() as tmp:
             store = EngagementStore(Path(tmp) / "engagements.db")
