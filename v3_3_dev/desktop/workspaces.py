@@ -1338,6 +1338,20 @@ TOOL_SPECS = (
     ("pip-audit", "pip-audit", ["--version"], "Python dependency vulnerability review.", "pipx install pip-audit"),
     ("npm", "npm", ["--version"], "JavaScript package and dependency auditing.", "sudo apt-get install npm"),
     ("Trivy", "trivy", ["--version"], "Local filesystem, dependency, and container image scanning.", "Install from the official Trivy Linux instructions."),
+    ("WhatWeb", "whatweb", ["--version"], "Web technology fingerprinting; inventory check only.", "sudo apt-get install whatweb"),
+    ("Nikto", "nikto", ["-Version"], "Web-server assessment utility; inventory check only.", "sudo apt-get install nikto"),
+    ("Nuclei", "nuclei", ["-version"], "Template-based security checks; inventory check only.", "Install from the official ProjectDiscovery Linux instructions."),
+    ("FFUF", "ffuf", ["-V"], "Web content discovery utility; inventory check only.", "Install from the official FFUF release instructions."),
+    ("Gobuster", "gobuster", ["version"], "Directory and DNS discovery utility; inventory check only.", "Install from the official Gobuster release instructions."),
+    ("SearchSploit", "searchsploit", ["--help"], "Local Exploit-DB reference search; help/version check only.", "sudo apt-get install exploitdb"),
+    ("SMBClient", "smbclient", ["--version"], "SMB share and protocol utility; inventory check only.", "sudo apt-get install smbclient"),
+    ("Enum4linux-ng", "enum4linux-ng", ["--version"], "SMB/Windows enumeration utility; inventory check only.", "Install from the official enum4linux-ng repository instructions."),
+    ("SNMPWalk", "snmpwalk", ["--version"], "SNMP inventory utility; inventory check only.", "sudo apt-get install snmp"),
+    ("SQLMap", "sqlmap", ["--version"], "SQL injection testing utility; inventory check only, not enabled for automatic runs.", "sudo apt-get install sqlmap"),
+    ("testssl.sh", "testssl.sh", ["--version"], "TLS configuration review utility; inventory check only.", "Install from the official testssl.sh repository instructions."),
+    ("THC Hydra", "hydra", ["-h"], "Credential-audit utility; inventory check only and not enabled for automated use.", "sudo apt-get install hydra"),
+    ("Metasploit", "msfconsole", ["--version"], "Security testing framework; inventory check only and not enabled for arbitrary execution.", "Install from the official Metasploit Linux instructions."),
+    ("Telnet", "telnet", ["--help"], "Legacy protocol client; inventory check only.", "sudo apt-get install telnet"),
 )
 
 class ToolInventoryWorker(QThread):
