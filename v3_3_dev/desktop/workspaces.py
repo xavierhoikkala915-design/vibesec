@@ -451,9 +451,9 @@ class AIStudioPage(WorkspacePage):
         self.send_button.setEnabled(False)
         self.status.setText("Connecting to AI…" if not image_b64 else "Sending screen context to AI…")
         if regenerate:
-            self.conversation.appendPlainText("\\nVibeSec (regenerating…):")
+            self.conversation.appendPlainText("\nVibeSec (regenerating…):")
         else:
-            self.conversation.appendPlainText(f"You:\\n{prompt}\\n\\nVibeSec (connecting…):")
+            self.conversation.appendPlainText(f"You:\n{prompt}\n\nVibeSec (connecting…):")
         worker = AIStreamWorker({
             "prompt": prompt, "mode": mode, "provider": provider,
             "history": self._stream_history[-10:], "context": "", "image_b64": image_b64,
