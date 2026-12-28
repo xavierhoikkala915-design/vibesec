@@ -69,7 +69,7 @@ class VibeSecV4FoundationTests(unittest.TestCase):
         self.assertIn("self.history[-10:]", chat)
         self.assertIn('"context": ""', chat)
         self.assertIn("def new_chat", chat)
-        self.assertIn("/api/assistant", chat)
+        self.assertIn("/api/assistant/stream", chat)
 
     def test_web_studio_has_independent_chat_workspace(self):
         source = (ROOT / "vibesec_v33" / "static" / "index.html").read_text(encoding="utf-8")
