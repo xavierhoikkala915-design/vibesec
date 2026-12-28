@@ -1,6 +1,7 @@
 # VibeSec AI Studio 4.2 — Combined Feature Ledger
 
-**Development branch:** `v4.2-dev`  
+**Target development branch:** `v4.2-dev`  
+**Current implementation branch:** `v4.2-integration-staging`  
 **Base:** `v4.1-dev` at commit `76312fc`  
 **Purpose:** combine the documented LLMtary and PenPeeper capabilities with every existing VibeSec workspace. This ledger is the coverage checklist; items are not described as complete until their status is changed after implementation and tests.
 
@@ -44,7 +45,7 @@
 | Keyword/category search across services, findings, CVEs, and assets | Foundation added: finding keyword/tag filters in API and UI; cross-entity category search still planned |
 | Move assets between engagements | Foundation added: move API also moves linked findings, notes, and scan history |
 | Manual finding-to-CVE association | Foundation added |
-| Engagement notes, scan notes, screenshots, and evidence attachments | Planned; note metadata model is present |
+| Engagement notes and evidence attachments | Foundation added on staging: bounded 5 MB files, safe generated storage names, SHA-256 integrity checks, engagement-scoped read/delete APIs, desktop attach/download/delete controls; attachment metadata follows asset moves |
 | Import third-party scan results | Foundation added: Nmap XML, normalized JSON, and CSV |
 | View original/raw scan output | Planned UI integration; bounded scan summaries are stored |
 | Avoid accidentally rerunning the same scan | Foundation added: per-asset/tool/profile cooldown fingerprint |
@@ -63,9 +64,12 @@
 | Web technology fingerprinting and WAF hints | Foundation added: WAF provider hints from response headers are low-confidence only; technology fingerprint enrichment still planned |
 | Certificate extraction and TLS metadata | Foundation added: approved, verified TLS handshake |
 | Single-request HTTP metadata/header inspection | Foundation added: approved HEAD request; redirects are not followed |
-| Internal/external target classification | Foundation added: IP/local-domain heuristic; exact-origin scope remains the authorization authority |\n| Device-type classification from observed ports and banners | Foundation added on staging: expanded LLMtary weighted taxonomy for routers, printers, Windows/Linux endpoints and servers, media, API, database, network appliance, and IoT devices; confidence-qualified only |
+| Internal/external target classification | Foundation added: IP/local-domain heuristic; exact-origin scope remains the authorization authority |
+| Device-type classification from observed ports and banners | Foundation added on staging: expanded LLMtary weighted taxonomy for routers, printers, Windows/Linux endpoints and servers, media, API, database, network appliance, and IoT devices; confidence-qualified only |
 | Device-specific analysis focus guidance | Foundation added on staging: safe manual-review checklist is attached to each asset fingerprint; no credential, exploit, or network actions |
-| AD, IPv6, SNMP, and AJP evidence indicators from stored scan metadata | Foundation added on staging: low-confidence hints only; no network activity or verification |\n| CVSS v3.1 base-score calculator | Foundation added: adapted deterministic calculator with vector validation |\n| Subdomain-takeover signature matching | Foundation added: evidence-only candidate matching; no network requests and no automatic confirmation |
+| AD, IPv6, SNMP, and AJP evidence indicators from stored scan metadata | Foundation added on staging: low-confidence hints only; no network activity or verification |
+| CVSS v3.1 base-score calculator | Foundation added: adapted deterministic calculator with vector validation |
+| Subdomain-takeover signature matching | Foundation added: evidence-only candidate matching; no network requests and no automatic confirmation |
 | Two-phase analysis: service/version matching then specialist analysis | Foundation added: structured service inventory then opt-in NVD candidate correlation; specialist AI deep dives still planned |
 | CVE matching and NVD lookup/search | Foundation added: NVD CVE 2.0 client |
 | DNS, OSINT, and email-security checks | Foundation added: DNS A/MX/NS/TXT-SPF/DMARC/CAA profiles; broader OSINT and email posture research planned |
@@ -116,33 +120,40 @@ The tool manager must detect availability, show purpose/version, test connectivi
 | HTML, Markdown, JSON, CSV, and PDF reporting | Foundation added: guided exports in desktop and Web Studio; HTML/Markdown/JSON/CSV/PDF with severity chart, download endpoint, and completed-finding filter |
 | CVSS severity and business-risk prioritization | Foundation added: CVSS/severity plus confidence triage score; business-context weighting remains planned |
 | AI executive summary | Foundation added: explicit user-triggered summary through existing configured AI bridge; output is a draft requiring review |
-| AI evidence examination, suggested verification commands/tools, and remediation recommendations | Planned; the bounded agent and approval engine are foundation dependencies |
-| Guided report sections and templates | Planned |
+| AI evidence examination, suggested verification steps, and remediation recommendations | Foundation added on staging: explicit-share per-finding AI review with secret-pattern redaction, untrusted-evidence handling, non-exploitative checks, and mandatory human review |
+| Guided report sections and templates | Foundation added: configurable Executive Summary, Methodology, Remediation Roadmap, Risk Summary, Technical Findings and supporting standard sections; richer template designer remains planned |
 | Editable report builder | Planned |
 | Custom summary graphics and charts | Planned |
-| Encrypted project export/import | Foundation added: versioned AES-256-GCM bundle with PBKDF2 key derivation and secret-field stripping; UI integration planned |
+| Encrypted project export/import | Foundation added: desktop UI and API integrated; versioned AES-256-GCM/PBKDF2 bundles strip secret fields and preserve assets, findings, notes, scan history, and integrity-checked evidence attachments (5 MB evidence cap) |
 | PenPeeper-compatible `.penex` import/export | Planned only if format/license/compatibility permits; no claim of file-format compatibility yet |
-| Evidence redaction and reproducible bundles | Planned |
+| Evidence redaction and reproducible bundles | Foundation added: common secret patterns are redacted from AI finding context; evidence files are SHA-256 verified and included in encrypted bundles; broader redaction coverage remains planned |
 | Before/after retest comparison | Planned |
 
 ## F. AI provider support and product quality
 
 | Feature | Status |
 |---|---|
-| Existing VibeSec provider settings and local AI bridge | Existing |\n| Bounded concurrent AI bridge requests | Foundation added: Python adaptation of LLMtary's MIT-licensed semaphore; capped at 10 concurrent calls, with exception-safe release and unit tests |
+| Existing VibeSec provider settings and local AI bridge | Existing |
+| Bounded concurrent AI bridge requests | Foundation added: Python adaptation of LLMtary's MIT-licensed semaphore; capped at 10 concurrent calls, with exception-safe release and unit tests |
 | Ollama / LM Studio / OpenAI / Anthropic / Gemini / OpenRouter / custom endpoints | Planned provider coverage review; reuse the existing provider bridge where supported |
 | AI service/version/CVE reasoning and technology-specific analysis | Planned |
 | AI recommendations with confidence/evidence separation | Planned |
-| Prompt injection resistance for imported scan output and web content | Planned |
+| Prompt injection resistance for imported scan output and web content | Foundation added: AI plan, executive summary, and per-finding guidance prompts label imported evidence as untrusted; broader provider-side red-team coverage remains planned |
 | Desktop and Web Studio parity | Planned |
 | Chromebook/Linux installation, recovery, backup/restore, and regression tests | Existing foundation; 4.2 validation planned |
 
 ## G. License and attribution policy
 
 - VibeSec retains its existing GPL-3.0-only project license.
-- LLMtary is MIT-licensed. VibeSec includes adapted Python implementations of its concurrency limiter, CVSS v3.1 calculator, weighted device classifier, and subdomain-takeover signature matcher. These are integrated as bounded backend utilities; takeover matching only reviews supplied evidence and does not issue network requests. Upstream copyright and MIT license are preserved in `third_party/licenses/LLMtary-MIT.txt`.
+- LLMtary is MIT-licensed. VibeSec includes adapted Python implementations of its concurrency limiter, CVSS v3.1 calculator, weighted multi-family device classifier, manual-review focus guidance, and evidence-only takeover signature matcher. VibeSec also adds low-confidence AD/IPv6/SNMP/AJP hints from stored observations. These helpers do not initiate network traffic or verify vulnerabilities. Upstream copyright and MIT license are preserved in `third_party/licenses/LLMtary-MIT.txt`.
 - PenPeeper's repository license includes a Commons Clause restriction. Credit alone does not remove that restriction. The initial 4.2 work independently implements compatible concepts and does not copy PenPeeper source. Any later source-code reuse requires separate license review or written permission from its author.
 - See `THIRD_PARTY_NOTICES.md`.
+
+## Staging maintenance
+
+| Feature | Status |
+|---|---|
+| SQLite connection lifecycle in the existing V3.3 store | Foundation added on staging: transaction-scoped connections now commit/rollback and close deterministically; startup schema connection also closes; regression tests cover success and exception paths |
 
 ## Delivery rule
 
