@@ -53,10 +53,12 @@ class LLMtaryAdaptationTests(unittest.TestCase):
 
 
     def test_device_classifier_does_not_guess_from_missing_observations(self):
-        result = classify_device({})
-        self.assertEqual(result["device_type"], "unknown")
-        self.assertEqual(result["confidence"], "low")
-        self.assertTrue(all(score == 0 for score in result["scores"].values()))
+        for asset in ({}, {"address": "192.0.2.1"}, {"address": "10.0.0.254"}):
+            with self.subTest(asset=asset):
+                result = classify_device(asset)
+                self.assertEqual(result["device_type"], "unknown")
+                self.assertEqual(result["confidence"], "low")
+                self.assertTrue(all(score == 0 for score in result["scores"].values()))
 
     def test_device_classifier_covers_llmtary_device_families(self):
         cases = [

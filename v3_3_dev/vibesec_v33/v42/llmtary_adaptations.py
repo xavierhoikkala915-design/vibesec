@@ -156,13 +156,18 @@ def classify_device(asset: dict[str, Any]) -> dict[str, Any]:
         router += 2
     if 49152 in ports:
         router += 2
+    router_text = _contains_observed_term(text, _DEVICE_TEXT_TERMS["router"])
     try:
         ip = ipaddress.ip_address(address.strip("[] "))
-        if isinstance(ip, ipaddress.IPv4Address) and str(ip).split(".")[-1] in {"1", "254"}:
+        if (
+            isinstance(ip, ipaddress.IPv4Address)
+            and str(ip).split(".")[-1] in {"1", "254"}
+            and (ports.intersection({53, 80, 443, 49152}) or router_text)
+        ):
             router += 3
     except ValueError:
         pass
-    if _contains_observed_term(text, _DEVICE_TEXT_TERMS["router"]):
+    if router_text:
         router += 4
     base_scores["router"] = router
 
@@ -184,12 +189,13 @@ def classify_device(asset: dict[str, Any]) -> dict[str, Any]:
     if _contains_observed_term(os_text, _DEVICE_TEXT_TERMS["windows"]):
         windows_base += 2
     is_windows_server = 3389 in ports or _contains_observed_term(text, _WINDOWS_SERVER_TERMS)
-    if is_windows_server:
-        base_scores["windows_server"] = windows_base + 2
-        base_scores["windows_workstation"] = windows_base
-    else:
-        base_scores["windows_workstation"] = windows_base + 1
-        base_scores["windows_server"] = windows_base
+    if windows_base > 0:
+        if is_windows_server:
+            base_scores["windows_server"] = windows_base + 2
+            base_scores["windows_workstation"] = windows_base
+        else:
+            base_scores["windows_workstation"] = windows_base + 1
+            base_scores["windows_server"] = windows_base
 
     # Linux server
     linux = 0
