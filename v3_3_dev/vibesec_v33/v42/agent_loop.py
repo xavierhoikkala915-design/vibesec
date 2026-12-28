@@ -7,7 +7,7 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Callable, Iterable
 
-from .command_engine import CommandExecutor, CommandPolicyError, redact_output
+from .command_engine import CommandExecutor, CommandPolicyError, SAFE_PROFILES, normalize_target, redact_output
 
 
 PHASES = ("RECON", "ANALYSIS", "VERIFICATION", "EXPLOITATION", "CONFIRMATION")
@@ -56,6 +56,40 @@ class AgentAction:
             chain_id=str(payload.get("chain_id", ""))[:80],
             action_id=str(payload.get("action_id") or uuid.uuid4().hex)[:80],
         )
+
+
+def validate_ai_action_plan(payload: dict, exact_target: str, max_actions: int = 8) -> list[AgentAction]:
+    """Validate an AI-proposed plan against fixed profiles and one exact scoped target."""
+    if not isinstance(payload, dict) or not isinstance(payload.get("actions"), list):
+        raise ValueError("AI plan must be a JSON object containing an actions list.")
+    _host, expected_origin = normalize_target(exact_target)
+    allowed_phases = {"RECON", "ANALYSIS", "VERIFICATION", "CONFIRMATION"}
+    allowed_profiles = set(SAFE_PROFILES) - {"searchsploit-reference"}
+    approved = []
+    for item in payload["actions"][:max(1, min(int(max_actions), 8))]:
+        action = AgentAction.from_dict(item)
+        if action.phase not in allowed_phases:
+            continue
+        if action.profile not in allowed_profiles:
+            continue
+        _target_host, action_origin = normalize_target(action.target)
+        if action_origin != expected_origin:
+            continue
+        # Model output never supplies executable text or arbitrary arguments.
+        approved.append(AgentAction(
+            phase=action.phase,
+            target=expected_origin,
+            profile=action.profile,
+            purpose=action.purpose,
+            rationale=action.rationale,
+            safe_validation=False,
+            risk_flags=(),
+            chain_id=action.chain_id,
+            action_id=action.action_id,
+        ))
+    if not approved:
+        raise ValueError("The AI plan contained no valid steps for this exact target and the reviewed profile list.")
+    return approved
 
 
 class SessionReferenceBank:

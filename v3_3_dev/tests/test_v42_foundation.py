@@ -308,5 +308,25 @@ class VibeSec42FoundationTests(unittest.TestCase):
 
 
 
+
+    def test_ai_action_plan_is_limited_to_fixed_profiles_and_exact_target(self):
+        from vibesec_v33.v42.agent_loop import validate_ai_action_plan
+        valid = validate_ai_action_plan({
+            "actions": [
+                {"phase": "RECON", "target": "https://lab.example", "profile": "dns-a",
+                 "purpose": "Resolve the authorized host", "rationale": "Collect a baseline."},
+                {"phase": "RECON", "target": "https://outside.example", "profile": "dns-a",
+                 "purpose": "Different target", "rationale": "Must be dropped."},
+                {"phase": "EXPLOITATION", "target": "https://lab.example", "profile": "nmap-connect-top20",
+                 "purpose": "Exploit", "rationale": "Must be dropped."},
+                {"phase": "RECON", "target": "https://lab.example", "profile": "arbitrary-shell",
+                 "purpose": "Run arbitrary command", "rationale": "Must be dropped."},
+            ]
+        }, "https://lab.example")
+        self.assertEqual(len(valid), 1)
+        self.assertEqual(valid[0].profile, "dns-a")
+        self.assertEqual(valid[0].target, "https://lab.example")
+
+
 if __name__ == "__main__":
     unittest.main()

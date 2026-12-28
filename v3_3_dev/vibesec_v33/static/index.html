@@ -164,6 +164,15 @@ pipx install pip-audit
       <label class="row"><input id="v42Authorization" type="checkbox" style="width:auto"> <span class="tiny">I own this target or have explicit written authorization.</span></label>
       <button class="primary" onclick="runV42Profile()">Review &amp; run</button>
       <p class="muted tiny">No arbitrary shell commands are accepted. Active profiles re-check exact origin scope on every run.</p>
+      <div class="divider"></div>
+      <div class="field"><label>AI assessment goal</label><textarea id="v42AgentGoal" placeholder="Example: inventory exposed services and check the approved web configuration without exploit payloads."></textarea></div>
+      <button onclick="createV42AgentPlan()">Ask AI to propose a step-by-step plan</button>
+      <div class="grid2">
+        <div class="field"><label>Plan step to review</label><select id="v42AgentAction"><option value="">Generate a plan first</option></select></div>
+        <div class="field"><label>Approval choice</label><select id="v42AgentApproval"><option value="allow_once">Allow this step once</option><option value="always_allow">Always allow this exact profile</option><option value="deny">Deny this step</option></select></div>
+      </div>
+      <button class="primary" onclick="executeV42AgentStep()">Approve &amp; execute selected step</button>
+      <p class="muted tiny">AI only chooses from VibeSec's fixed reviewed profiles. It cannot submit shell commands. Each step is separately approved, exact-origin scope is checked again, and plans expire after 30 minutes.</p>
     </div></section>
     <section class="card"><div class="cardHead"><span>🔎 Search · Findings · NVD</span></div><div class="cardBody">
       <div class="row wrap"><label class="row tiny"><input id="v42IncludeNvd" type="checkbox" style="width:auto"> Send observed product/version names to NVD</label><button onclick="analyzeV42Engagement()">Two-phase analysis</button></div>
@@ -459,6 +468,64 @@ function switchWorkspaceTab(name) {
   if (name === "engagements") { refreshV42Engagements().catch(()=>{}); }
 }
 
+
+let v42CurrentAgentPlanId = "";
+function populateV42AgentActions(actions) {
+  const select = document.getElementById("v42AgentAction");
+  select.replaceChildren();
+  for (const action of (actions || [])) {
+    const option = new Option(
+      action.phase + " · " + action.profile + " · " + action.purpose + " [" + action.status + "]",
+      action.action_id
+    );
+    option.disabled = action.status !== "awaiting_approval";
+    select.add(option);
+  }
+  if (!select.value && select.options.length) {
+    const next = [...select.options].find(option => !option.disabled);
+    if (next) select.value = next.value;
+  }
+}
+async function createV42AgentPlan() {
+  const engagement_id = v42SelectedEngagement();
+  const goal = document.getElementById("v42AgentGoal").value.trim();
+  const target = document.getElementById("v42CommandTarget").value.trim();
+  const authorization_confirmed = document.getElementById("v42Authorization").checked;
+  if (!engagement_id || !target || goal.length < 8) return alert("Select an engagement, enter the exact target, and write a clear goal.");
+  if (!authorization_confirmed) return alert("Confirm ownership or written authorization first.");
+  if (!confirm("Send the engagement context and goal to your configured AI provider to propose a plan for this exact scoped target? No actions run until you approve them one by one.")) return;
+  try {
+    const result = await api("/api/v42/agent/plan",{engagement_id,target,goal,authorization_confirmed,provider:"auto"});
+    v42CurrentAgentPlanId = result.plan_id;
+    populateV42AgentActions(result.actions);
+    v42Output(result);
+  } catch (error) { alert("AI plan generation failed: " + error.message); }
+}
+async function executeV42AgentStep() {
+  const action_id = document.getElementById("v42AgentAction").value;
+  const approval = document.getElementById("v42AgentApproval").value;
+  const authorization_confirmed = document.getElementById("v42Authorization").checked;
+  if (!v42CurrentAgentPlanId || !action_id) return alert("Generate a plan and select a pending step.");
+  if (!authorization_confirmed) return alert("Reconfirm ownership or written authorization before executing a step.");
+  const option = document.getElementById("v42AgentAction").selectedOptions[0];
+  if (approval !== "deny" && !confirm("Approve this exact AI-proposed step?\n\n" + option.text + "\n\nVibeSec will re-check scope and run only the fixed profile.")) return;
+  try {
+    const result = await api("/api/v42/agent/execute",{
+      plan_id:v42CurrentAgentPlanId,action_id,approval,authorization_confirmed
+    });
+    option.disabled = true;
+    option.textContent = option.textContent.replace(/\[.*\]$/, "[" + result.status + "]");
+    v42Output(result);
+    if (result.remaining_steps === 0) {
+      v42CurrentAgentPlanId = "";
+      document.getElementById("v42Authorization").checked = false;
+    } else {
+      const next = [...document.getElementById("v42AgentAction").options].find(item => !item.disabled);
+      if (next) document.getElementById("v42AgentAction").value = next.value;
+    }
+    await refreshV42EngagementData();
+  } catch (error) { alert("Could not execute AI plan step: " + error.message); }
+}
 function v42SelectedEngagement() { return document.getElementById("v42EngagementSelect").value; }
 function v42Output(value) {
   document.getElementById("v42EngagementOutput").textContent =

@@ -1164,6 +1164,99 @@ class ReportsPage(WorkspacePage):
         self._last_path = ""
 
 
+    def generate_ai_plan(self) -> None:
+        engagement_id = self._engagement_id()
+        target = self.command_target.text().strip()
+        goal = self.agent_goal.text().strip()
+        if not engagement_id or not target or len(goal) < 8:
+            self.status.setText("Select an engagement, enter the exact target, and provide a clear AI goal.")
+            return
+        if not self.authorization_ack.isChecked():
+            self.status.setText("Confirm ownership or written authorization before asking AI to plan.")
+            return
+        if not self.confirm(
+            self,
+            "Generate AI assessment plan",
+            "Send this engagement context and goal to the configured AI provider? "
+            "No action runs until you approve each step individually.",
+        ):
+            return
+        self.api("POST", "/api/v42/agent/plan", {
+            "engagement_id": engagement_id,
+            "target": target,
+            "goal": goal,
+            "authorization_confirmed": True,
+            "provider": "auto",
+        }, success=self._agent_plan_created,
+           failure=lambda err: self.status.setText("AI plan generation failed: " + err),
+           timeout=100.0)
+
+    def _agent_plan_created(self, result: dict) -> None:
+        self.agent_plan_id = str(result.get("plan_id", ""))
+        self.agent_plan_actions = {
+            str(row.get("action_id")): row
+            for row in result.get("actions", [])
+            if isinstance(row, dict) and row.get("action_id")
+        }
+        self.agent_action.clear()
+        for action_id, row in self.agent_plan_actions.items():
+            self.agent_action.addItem(
+                f"{row.get('phase')} · {row.get('profile')} · {row.get('purpose')}",
+                action_id,
+            )
+        self.output.setPlainText(json.dumps(result, ensure_ascii=False, indent=2, default=str))
+        self.status.setText(
+            f"AI proposed {len(self.agent_plan_actions)} step(s) · nothing has run · review each step."
+        )
+
+    def execute_ai_plan_step(self) -> None:
+        action_id = str(self.agent_action.currentData() or "")
+        action = self.agent_plan_actions.get(action_id)
+        approval = str(self.agent_approval.currentData() or "deny")
+        if not self.agent_plan_id or not action:
+            self.status.setText("Generate an AI plan and select a pending step first.")
+            return
+        if not self.authorization_ack.isChecked():
+            self.status.setText("Reconfirm ownership or written authorization before executing.")
+            return
+        if not self.confirm(
+            self,
+            "Approve AI-proposed step",
+            f"{action.get('phase')} · {action.get('profile')}\n"
+            f"Target: {action.get('target')}\nPurpose: {action.get('purpose')}\n\n"
+            "Only the fixed reviewed profile will run. Scope is rechecked by the backend.",
+        ):
+            return
+        self.api("POST", "/api/v42/agent/execute", {
+            "plan_id": self.agent_plan_id,
+            "action_id": action_id,
+            "approval": approval,
+            "authorization_confirmed": True,
+        }, success=self._agent_step_finished,
+           failure=lambda err: self.status.setText("AI step blocked: " + err),
+           timeout=200.0)
+
+    def _agent_step_finished(self, result: dict) -> None:
+        action = result.get("action", {})
+        action_id = str(action.get("action_id", ""))
+        status = str(result.get("status", "unknown"))
+        if action_id in self.agent_plan_actions:
+            self.agent_plan_actions[action_id]["status"] = status
+            label = self.agent_action.findData(action_id)
+            if label >= 0:
+                self.agent_action.setItemText(
+                    label,
+                    f"{self.agent_plan_actions[action_id].get('phase')} · "
+                    f"{self.agent_plan_actions[action_id].get('profile')} · {status}",
+                )
+        self.output.setPlainText(json.dumps(result, ensure_ascii=False, indent=2, default=str))
+        remaining = int(result.get("remaining_steps", 0))
+        self.status.setText(f"AI plan step: {status} · {remaining} step(s) awaiting approval.")
+        if remaining == 0:
+            self.agent_plan_id = ""
+            self.authorization_ack.setChecked(False)
+        self.refresh_engagement_data()
+
     def update_finding(self) -> None:
         finding_id = self.finding_id.text().strip()
         if not finding_id:
@@ -1676,6 +1769,29 @@ class EngagementStudioPage(WorkspacePage):
         root.addLayout(command_row)
         self.authorization_ack = QCheckBox("I own this target or have explicit authorization for this assessment.")
         root.addWidget(self.authorization_ack)
+
+        ai_plan_row = QHBoxLayout()
+        self.agent_goal = QLineEdit()
+        self.agent_goal.setPlaceholderText("AI goal: e.g. inventory services and review safe web configuration")
+        plan_button = QPushButton("Generate AI Plan")
+        plan_button.clicked.connect(self.generate_ai_plan)
+        self.agent_action = QComboBox()
+        self.agent_action.setMinimumWidth(300)
+        self.agent_approval = QComboBox()
+        self.agent_approval.addItem("Allow Once", "allow_once")
+        self.agent_approval.addItem("Always Allow This Profile", "always_allow")
+        self.agent_approval.addItem("Deny", "deny")
+        execute_step_button = QPushButton("Approve Selected Step")
+        execute_step_button.setObjectName("primaryButton")
+        execute_step_button.clicked.connect(self.execute_ai_plan_step)
+        ai_plan_row.addWidget(self.agent_goal, 2)
+        ai_plan_row.addWidget(plan_button)
+        ai_plan_row.addWidget(self.agent_action, 2)
+        ai_plan_row.addWidget(self.agent_approval)
+        ai_plan_row.addWidget(execute_step_button)
+        root.addLayout(ai_plan_row)
+        self.agent_plan_id = ""
+        self.agent_plan_actions: dict[str, dict] = {}
 
         finding_row = QHBoxLayout()
         self.finding_title = QLineEdit()
