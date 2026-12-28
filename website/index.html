@@ -359,10 +359,16 @@
       var publisher = typeof settings.ethicalAdsPublisher === "string"
         ? settings.ethicalAdsPublisher.trim() : "";
 
-      if (publisher) {
+      if (directSponsorReady) {
+        var panel = document.getElementById("direct-sponsor");
+        document.getElementById("sponsor-name").textContent = settings.sponsorName;
+        document.getElementById("sponsor-description").textContent = settings.sponsorDescription;
+        document.getElementById("sponsor-link").href = settings.sponsorUrl;
+        panel.classList.add("visible");
+      } else if (publisher) {
         var slot = document.getElementById("ethicalads-slot");
         var placement = document.getElementById("ethicalads-placement");
-        if (slot && placement && !directSponsorReady) {
+        if (slot && placement) {
           slot.classList.add("visible");
           var ad = document.createElement("div");
           ad.setAttribute("data-ea-publisher", publisher);
@@ -374,12 +380,6 @@
           script.src = "https://media.ethicalads.io/media/client/ethicalads.min.js";
           document.head.appendChild(script);
         }
-      } else if (directSponsorReady) {
-        var panel = document.getElementById("direct-sponsor");
-        document.getElementById("sponsor-name").textContent = settings.sponsorName;
-        document.getElementById("sponsor-description").textContent = settings.sponsorDescription;
-        document.getElementById("sponsor-link").href = settings.sponsorUrl;
-        panel.classList.add("visible");
       }
     })();
   </script>
