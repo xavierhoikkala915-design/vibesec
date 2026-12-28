@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="dark">
-<title>VibeSec AI Studio 4.1</title>
+<title>VibeSec AI Studio 4.2</title>
 <style>
 :root{--bg:#070b14;--panel:#101827;--panel2:#0c1422;--line:#21334b;--text:#e7eefb;--muted:#8da1bb;--cyan:#38bdf8;--blue:#2563eb;--purple:#a78bfa;--green:#34d399;--amber:#fbbf24;--red:#fb7185}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 70% -10%,#142746 0,transparent 34%),var(--bg);color:var(--text);font:14px/1.45 Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
@@ -60,8 +60,8 @@ body.no-motion *,body.no-motion *::before,body.no-motion *::after{transition:non
 </head>
 <body>
 <header>
-  <div class="brand">⚡ VibeSec AI Studio <small>V4.1 DEV</small></div>
-  <nav class="workspaceNav" aria-label="Main workspaces"><button id="navChat" class="workspaceNavBtn active" onclick="switchWorkspaceTab('chat')">Chat</button><button id="navWorkbench" class="workspaceNavBtn" onclick="switchWorkspaceTab('workbench')">Workbench</button><button id="navToolbox" class="workspaceNavBtn" onclick="switchWorkspaceTab('toolbox')">Toolbox</button><button id="navSettings" class="workspaceNavBtn" onclick="switchWorkspaceTab('settings')">Settings</button></nav>
+  <div class="brand">⚡ VibeSec AI Studio <small>V4.2 DEV</small></div>
+  <nav class="workspaceNav" aria-label="Main workspaces"><button id="navChat" class="workspaceNavBtn active" onclick="switchWorkspaceTab('chat')">Chat</button><button id="navWorkbench" class="workspaceNavBtn" onclick="switchWorkspaceTab('workbench')">Workbench</button><button id="navToolbox" class="workspaceNavBtn" onclick="switchWorkspaceTab('toolbox')">Toolbox</button><button id="navEngagements" class="workspaceNavBtn" onclick="switchWorkspaceTab('engagements')">Engagements</button><button id="navSettings" class="workspaceNavBtn" onclick="switchWorkspaceTab('settings')">Settings</button></nav>
   <div class="headerRight"><span id="healthPill" class="statusPill">Connecting…</span><button class="small" onclick="openHud()">Pop-out Mini HUD</button></div>
 </header>
 
@@ -127,13 +127,70 @@ pipx install pip-audit
       <div class="settingRow"><label for="webMotion">Enable interface motion</label><input id="webMotion" type="checkbox" style="width:auto" checked></div>
     </div></section>
     <section class="card"><div class="cardHead">🚀 Startup & defaults</div><div class="cardBody">
-      <div class="settingRow"><label for="webDefaultView">Default workspace</label><select id="webDefaultView"><option value="chat">Chat</option><option value="workbench">Workbench</option><option value="toolbox">Toolbox</option></select></div>
+      <div class="settingRow"><label for="webDefaultView">Default workspace</label><select id="webDefaultView"><option value="chat">Chat</option><option value="workbench">Workbench</option><option value="toolbox">Toolbox</option><option value="engagements">Engagements</option></select></div>
       <div class="settingRow"><label for="webDefaultProvider">Default AI provider</label><select id="webDefaultProvider"><option value="auto">Auto</option><option value="google">Gemini</option><option value="groq">Groq</option><option value="openrouter">OpenRouter</option></select></div>
       <p class="muted tiny">These preferences are stored locally in this browser. API keys remain in your existing VibeSec v3.2 settings and are never saved in browser preferences.</p>
       <button class="primary full" onclick="saveWebPreferences()">Save preferences</button><div class="muted tiny" id="webSettingsStatus" style="margin-top:8px">Ready.</div>
     </div></section>
     <section class="card"><div class="cardHead">🔐 Security defaults</div><div class="cardBody"><div class="callout warn">Local-only service binding, exact-origin Scope Manager checks, and explicit approvals remain enabled. These protections are not user-disableable theme preferences.</div><p class="muted tiny">Use Workbench → Projects to manage your approved targets. AI output and page content are treated as untrusted data.</p></div></section>
   </div>
+</section>
+
+<section id="engagementWorkspace" class="workspacePage hidden">
+  <div class="chatHero">
+    <div><div class="tag">VIBESEC 4.2 · PENPEEPER + LLMtary INSPIRED</div><h1>Engagement Studio.</h1><p>Gather assets, approve scoped assessment steps, manage findings, and build reports.</p></div>
+    <span class="statusPill" id="v42EngagementStatus">Local API · loading</span>
+  </div>
+  <div class="toolboxGrid">
+    <section class="card"><div class="cardHead"><span>🗂️ Engagement Manager</span><button class="small" onclick="refreshV42Engagements()">Refresh</button></div><div class="cardBody">
+      <div class="field"><label>Engagement name</label><input id="v42NewName" placeholder="Authorized assessment / lab"></div>
+      <div class="field"><label>Client / lab</label><input id="v42NewClient" placeholder="Optional"></div>
+      <button class="primary" onclick="createV42Engagement()">Create engagement</button>
+      <div class="field"><label>Active engagement</label><select id="v42EngagementSelect" onchange="refreshV42EngagementData()"><option value="">No engagement selected</option></select></div>
+    </div></section>
+    <section class="card"><div class="cardHead"><span>🖥️ Asset Inventory · Gather</span></div><div class="cardBody">
+      <div class="field"><label>Host / origin / asset identifier</label><input id="v42AssetAddress" placeholder="https://your-authorized-lab.example"></div>
+      <div class="grid2"><div class="field"><label>Asset type</label><select id="v42AssetType"><option value="network_host">Network host</option><option value="web_app">Web app</option><option value="router">Router</option><option value="workstation">Workstation</option><option value="service">Service</option><option value="non_device">Non-device</option></select></div><div class="field"><label>Label</label><input id="v42AssetLabel" placeholder="Friendly name"></div></div>
+      <button onclick="addV42Asset()">Add asset</button>
+      <div class="field"><label>Import scan (Nmap XML, JSON, CSV)</label><input id="v42ScanFile" type="file" accept=".xml,.json,.csv"></div>
+      <button onclick="importV42Scan()">Import scan results</button>
+    </div></section>
+    <section class="card"><div class="cardHead"><span>⚡ AI-Assisted Command Runner</span><span class="tag">Approval + Scope</span></div><div class="cardBody">
+      <div class="field"><label>Exact target origin / host</label><input id="v42CommandTarget" placeholder="https://your-authorized-lab.example"></div>
+      <div class="field"><label>Reviewed command profile</label><select id="v42CommandProfile"><option value="dns-a">DNS A-record lookup</option><option value="dns-mx">DNS MX-record lookup</option><option value="tls-certificate">TLS certificate inspection</option><option value="nmap-connect-top20">Nmap conservative TCP top-20</option><option value="searchsploit-reference">SearchSploit local reference search</option></select></div>
+      <div class="field"><label>Approval policy</label><select id="v42CommandApproval"><option value="allow_once">Allow once · Ask each run</option><option value="always_allow">Always allow this exact profile</option></select></div>
+      <label class="row"><input id="v42Authorization" type="checkbox" style="width:auto"> <span class="tiny">I own this target or have explicit written authorization.</span></label>
+      <button class="primary" onclick="runV42Profile()">Review &amp; run</button>
+      <p class="muted tiny">No arbitrary shell commands are accepted. Active profiles re-check exact origin scope on every run.</p>
+    </div></section>
+    <section class="card"><div class="cardHead"><span>🔎 Search · Findings · NVD</span></div><div class="cardBody">
+      <div class="row wrap"><label class="row tiny"><input id="v42IncludeNvd" type="checkbox" style="width:auto"> Send observed product/version names to NVD</label><button onclick="analyzeV42Engagement()">Two-phase analysis</button></div>
+      <div class="field"><label>Finding title</label><input id="v42FindingTitle" placeholder="Observation / potential issue"></div>
+      <div class="grid2"><div class="field"><label>Severity</label><select id="v42FindingSeverity"><option>info</option><option>low</option><option>medium</option><option>high</option><option>critical</option></select></div><div class="field"><label>Findings filter</label><input id="v42FindingSearch" placeholder="Keyword / CVE"></div></div>
+      <div class="row wrap"><button onclick="saveV42Finding()">Save incomplete finding</button><button onclick="searchV42Findings()">Search findings</button></div>
+      <div class="field"><label>NVD CVE or product/version query</label><input id="v42NvdQuery" placeholder="CVE-2024-12345 or product/version"></div>
+      <button onclick="lookupV42Nvd()">Look up NVD</button>
+    </div></section>
+    <section class="card"><div class="cardHead"><span>📝 Notes &amp; Evidence</span></div><div class="cardBody">
+      <div class="field"><label>Note title</label><input id="v42NoteTitle" placeholder="Evidence / observation"></div>
+      <div class="field"><label>Note content</label><textarea id="v42NoteBody" placeholder="Record facts, evidence source, and verification status. Never paste passwords or session tokens."></textarea></div>
+      <button onclick="saveV42Note()">Save note</button>
+    </div></section>
+    <section class="card"><div class="cardHead"><span>📦 Encrypted Project Portability</span></div><div class="cardBody">
+      <div class="field"><label>Project passphrase · minimum 12 characters</label><input id="v42BundlePassphrase" type="password" autocomplete="new-password"></div>
+      <div class="row wrap"><button onclick="exportV42Project()">Export encrypted project</button><input id="v42BundleFile" type="file" accept=".v42"><button onclick="importV42Project()">Import project</button></div>
+      <p class="muted tiny">AES-256-GCM VibeSec .v42 format. Not claimed to be compatible with PenPeeper .penex.</p>
+    </div></section>
+    <section class="card"><div class="cardHead"><span>📊 Guided Report Builder</span></div><div class="cardBody">
+      <div class="field"><label>Executive summary (AI draft can be edited)</label><textarea id="v42ExecSummary" placeholder="Summarize verified risk themes, limitations, and next steps."></textarea></div>
+      <div class="row wrap"><button onclick="generateV42AiSummary()">Draft with configured AI provider</button><span class="muted tiny" id="v42SummaryProvider">Human review required</span></div>
+      <div class="field"><label>Methodology</label><textarea id="v42Methodology" placeholder="Describe approved checks, tools, test window, and limitations."></textarea></div>
+      <div class="field"><label>Remediation roadmap</label><textarea id="v42Roadmap" placeholder="List prioritized remediation steps and retest recommendations."></textarea></div>
+      <div class="field"><label>Format</label><select id="v42ReportFormat"><option value="pdf">PDF with severity chart</option><option value="html">HTML</option><option value="markdown">Markdown</option><option value="csv">CSV</option><option value="json">JSON</option></select></div>
+      <button class="primary" onclick="exportV42Report()">Build &amp; download report</button>
+    </div></section>
+  </div>
+  <section class="card" style="max-width:1180px;margin:14px auto 0"><div class="cardHead"><span>🧾 Engagement Activity &amp; Inventory</span><div class="row"><button class="small" onclick="refreshV42EngagementData()">Refresh data</button><button class="small" onclick="loadV42ToolInventory()">Tool inventory</button></div></div><div class="cardBody"><pre class="resultBox" id="v42EngagementOutput" style="max-height:500px">Select an engagement to view assets, findings, notes, and scan history.</pre></div></section>
 </section>
 
 <div class="layout" id="mainLayout" style="display:none">
@@ -379,16 +436,19 @@ function switchWorkspaceTab(name) {
   const workbench = document.getElementById("mainLayout");
   const settings = document.getElementById("settingsWorkspace");
   const toolbox = document.getElementById("toolboxWorkspace");
+  const engagements = document.getElementById("engagementWorkspace");
   chat.classList.toggle("hidden", name !== "chat");
   settings.classList.toggle("hidden", name !== "settings");
   toolbox.classList.toggle("hidden", name !== "toolbox");
+  engagements.classList.toggle("hidden", name !== "engagements");
   workbench.style.display = name === "workbench" ? "" : "none";
-  for (const [id,key] of [["navChat","chat"],["navWorkbench","workbench"],["navToolbox","toolbox"],["navSettings","settings"]]) {
+  for (const [id,key] of [["navChat","chat"],["navWorkbench","workbench"],["navToolbox","toolbox"],["navEngagements","engagements"],["navSettings","settings"]]) {
     const button = document.getElementById(id);
     if (button) button.classList.toggle("active", key === name);
   }
   try { localStorage.setItem("vibesec4.workspace", name); } catch (_) {}
   if (name === "workbench") { refreshScope().catch(()=>{}); refreshBrowserTabs().catch(()=>{}); }
+  if (name === "engagements") { refreshV42Engagements().catch(()=>{}); }
 }
 
 function v42SelectedEngagement() { return document.getElementById("v42EngagementSelect").value; }
@@ -402,9 +462,7 @@ async function refreshV42Engagements() {
     const select = document.getElementById("v42EngagementSelect");
     const selected = select.value;
     select.replaceChildren(new Option("Choose an engagement", ""));
-    for (const row of (data.engagements || [])) {
-      select.add(new Option(row.name + (row.client ? " · " + row.client : ""), row.id));
-    }
+    for (const row of (data.engagements || [])) select.add(new Option(row.name + (row.client ? " · " + row.client : ""), row.id));
     if (selected) select.value = selected;
     if (!select.value && select.options.length > 1) select.selectedIndex = 1;
     status("v42EngagementStatus", "Connected · " + (data.engagements || []).length + " engagement(s)");
@@ -420,7 +478,7 @@ async function createV42Engagement() {
   if (!name) return alert("Enter an engagement name.");
   if (!confirm("Create this local VibeSec 4.2 engagement?")) return;
   try {
-    await api("/api/v42/engagements/create", {name,client});
+    await api("/api/v42/engagements/create",{name,client});
     document.getElementById("v42NewName").value = "";
     document.getElementById("v42NewClient").value = "";
     await refreshV42Engagements();
@@ -526,6 +584,18 @@ async function lookupV42Nvd() {
     v42Output(result);
   } catch (error) { alert("NVD lookup failed: " + error.message); }
 }
+async function analyzeV42Engagement() {
+  const engagement_id = v42SelectedEngagement();
+  if (!engagement_id) return alert("Select an engagement first.");
+  const include = document.getElementById("v42IncludeNvd").checked;
+  if (!confirm(include
+    ? "Build local service inventory and send observed product/version strings to NVD for candidate CVE matching?"
+    : "Build local service inventory, prioritize findings, deduplicate similar entries, and group related observations?")) return;
+  try {
+    const result = await api("/api/v42/analysis?engagement_id=" + encodeURIComponent(engagement_id) + "&include_nvd=" + (include ? "1" : "0"));
+    v42Output(result);
+  } catch (error) { alert("Analysis failed: " + error.message); }
+}
 async function saveV42Note() {
   const engagement_id = v42SelectedEngagement();
   const title = document.getElementById("v42NoteTitle").value.trim();
@@ -538,12 +608,11 @@ async function saveV42Note() {
     await refreshV42EngagementData();
   } catch (error) { alert("Could not save note: " + error.message); }
 }
-function v42DownloadBlob(filename, blob) {
+function v42DownloadBlob(filename,blob) {
   const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url; link.download = filename;
+  const link = document.createElement("a"); link.href = url; link.download = filename;
   document.body.appendChild(link); link.click(); link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1500);
+  setTimeout(() => URL.revokeObjectURL(url),1500);
 }
 async function exportV42Project() {
   const engagement_id = v42SelectedEngagement();
@@ -573,13 +642,34 @@ async function importV42Project() {
     await refreshV42Engagements();
   } catch (error) { alert("Encrypted import failed: " + error.message); }
 }
+async function generateV42AiSummary() {
+  const engagement_id = v42SelectedEngagement();
+  if (!engagement_id) return alert("Select an engagement first.");
+  if (!confirm("Send this engagement's assets and findings to the configured VibeSec AI provider for an executive-summary draft? Review and edit it before use.")) return;
+  status("v42SummaryProvider","Generating with configured AI provider…");
+  try {
+    const result = await api("/api/v42/analysis/ai-summary",{engagement_id,provider:"auto"});
+    document.getElementById("v42ExecSummary").value = result.summary || "";
+    status("v42SummaryProvider","Draft from " + (result.provider || "configured AI") + " · review required");
+  } catch (error) {
+    status("v42SummaryProvider","AI summary unavailable");
+    alert("AI summary failed: " + error.message);
+  }
+}
 async function exportV42Report() {
   const engagement_id = v42SelectedEngagement();
   const format = document.getElementById("v42ReportFormat").value;
   if (!engagement_id) return alert("Select an engagement first.");
   if (!confirm("Build a local " + format.toUpperCase() + " report for this engagement?")) return;
   try {
-    const report = await api("/api/v42/report/export",{engagement_id,format});
+    const report = await api("/api/v42/report/export",{
+      engagement_id,format,
+      executive_summary:document.getElementById("v42ExecSummary").value,
+      sections:{
+        "Methodology":document.getElementById("v42Methodology").value,
+        "Remediation Roadmap":document.getElementById("v42Roadmap").value
+      }
+    });
     const name = report.path.substring(report.path.lastIndexOf("/") + 1);
     const response = await fetch("/api/v42/report/download?name=" + encodeURIComponent(name),{headers:{"X-VibeSec-Token":VIBESEC_TOKEN}});
     if (!response.ok) throw new Error("Report download failed: HTTP " + response.status);

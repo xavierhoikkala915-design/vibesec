@@ -40,7 +40,7 @@
 | Non-device findings and assets | Foundation added |
 | Finding severity, confidence, status, CVSS, and CVE link | Foundation added |
 | Incomplete, in-progress, verified, false-positive, and resolved states | Foundation added |
-| Tags and advanced finding search/filter | Foundation added |\n| Keyword/category search across services, findings, CVEs, and assets | Planned UI integration on top of the engagement search model |
+| Tags and advanced finding search/filter | Foundation added |\n| Keyword/category search across services, findings, CVEs, and assets | Foundation added: finding keyword/tag filters in API and UI; cross-entity category search still planned |
 | Move assets between engagements | Foundation added |
 | Manual finding-to-CVE association | Foundation added |
 | Engagement notes, scan notes, screenshots, and evidence attachments | Planned; note metadata model is present |
@@ -58,11 +58,11 @@
 |---|---|
 | Passive DNS and host resolution | Foundation added: system-resolver observation |
 | Network/service discovery and banner/service fingerprinting | Planned safe profiles and parser integration |
-| Web technology fingerprinting and WAF hints | Planned, with evidence confidence labels |
+| Web technology fingerprinting and WAF hints | Foundation added: WAF provider hints from response headers are low-confidence only; technology fingerprint enrichment still planned |
 | Certificate extraction and TLS metadata | Foundation added: approved, verified TLS handshake |
 | Single-request HTTP metadata/header inspection | Foundation added: approved HEAD request; redirects are not followed |
-| Internal/external target classification | Planned; exact-origin scope remains the source of authorization |
-| Two-phase analysis: service/version matching then specialist analysis | Planned |
+| Internal/external target classification | Foundation added: IP/local-domain heuristic; exact-origin scope remains the authorization authority |
+| Two-phase analysis: service/version matching then specialist analysis | Foundation added: structured service inventory then opt-in NVD candidate correlation; specialist AI deep dives still planned |
 | CVE matching and NVD lookup/search | Foundation added: NVD CVE 2.0 client |
 | DNS, OSINT, and email-security checks | Planned |
 | Web checks: headers, CORS, forms, auth configuration, CMS hints | Existing passive checks plus planned expansion |
@@ -71,11 +71,11 @@
 | Active Directory and Windows service review | Planned, strictly scoped |
 | TLS and operating-system configuration deep-dives | Planned |
 | Product/technology deep-dive research | Planned |
-| Findings deduplication and semantic approach exhaustion | Foundation added: deterministic action fingerprints; semantic dedup is planned |
+| Findings deduplication and semantic approach exhaustion | Foundation added: deterministic action fingerprints and near-duplicate finding grouping; model-assisted semantic analysis still planned |
 | Rate-limit detection and stop/cooldown handling | Foundation added: bounded per-target action budget and timeout stop |
 | RECON → ANALYSIS → VERIFICATION → EXPLOITATION → CONFIRMATION agent phases | Foundation added: bounded state controller |
 | Confirmed-artifact context passed to subsequent checks | Foundation added: bounded evidence context |
-| Attack-chain linking and reporting | Foundation added: action-chain IDs; UI/report presentation planned |
+| Attack-chain linking and reporting | Foundation added: action-chain IDs and shared-asset/CVE grouping; richer UI/report presentation planned |
 | Post-assessment enumeration | Adapted: only approved, non-destructive, in-scope checks |
 | Session-wide credential context | Adapted: opaque references only; VibeSec will not store passwords, cookies, API keys, or session tokens in assessment records |
 | Authenticated re-analysis | Planned through user-selected browser/session references, with renewed approval and exact scope checks |
@@ -110,8 +110,8 @@ The tool manager must detect availability, show purpose/version, test connectivi
 | Feature | Status |
 |---|---|
 | HTML, Markdown, JSON, CSV, and PDF reporting | Foundation added: guided Markdown/HTML/JSON/CSV/PDF report builder; desktop editor integration planned |
-| CVSS severity and business-risk prioritization | Foundation data model includes CVSS; scoring/risk presentation planned |
-| AI executive summary | Planned using existing configured AI provider; output must be reviewed |\n| AI evidence examination, suggested verification commands/tools, and remediation recommendations | Planned; the bounded agent and approval engine are foundation dependencies |
+| CVSS severity and business-risk prioritization | Foundation added: CVSS/severity plus confidence triage score; business-context weighting remains planned |
+| AI executive summary | Foundation added: explicit user-triggered summary through existing configured AI bridge; output is a draft requiring review |\n| AI evidence examination, suggested verification commands/tools, and remediation recommendations | Planned; the bounded agent and approval engine are foundation dependencies |
 | Guided report sections and templates | Planned |
 | Editable report builder | Planned |
 | Custom summary graphics and charts | Planned |

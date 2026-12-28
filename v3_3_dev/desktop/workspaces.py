@@ -1163,6 +1163,55 @@ class ReportsPage(WorkspacePage):
         root.addWidget(self.output, 1)
         self._last_path = ""
 
+
+    def analyze_engagement(self) -> None:
+        engagement_id = self._engagement_id()
+        if not engagement_id:
+            self.status.setText("Select an engagement first.")
+            return
+        include_nvd = self.include_nvd.isChecked()
+        message = (
+            "Build the local inventory, triage findings, deduplicate similar entries, and group related observations?"
+            if not include_nvd else
+            "Build the local inventory and send observed product/version strings to NVD for candidate CVE matching?"
+        )
+        if not self.confirm(self, "Two-phase analysis", message):
+            return
+        from urllib.parse import quote
+        path = "/api/v42/analysis?engagement_id=" + quote(engagement_id, safe="") + "&include_nvd=" + ("1" if include_nvd else "0")
+        self.api("GET", path, success=lambda result: self.output.setPlainText(json.dumps(result, ensure_ascii=False, indent=2, default=str)),
+                 failure=lambda err: self.status.setText("Analysis failed: " + err), timeout=120.0)
+
+    def generate_ai_summary(self) -> None:
+        engagement_id = self._engagement_id()
+        if not engagement_id:
+            self.status.setText("Select an engagement first.")
+            return
+        if not self.confirm(self, "AI executive summary", "Send this engagement's assets and findings to the configured VibeSec AI provider? Review and edit the result before using it."):
+            return
+        self.api("POST", "/api/v42/analysis/ai-summary", {
+            "engagement_id": engagement_id, "provider": "auto",
+        }, success=lambda result: self._set_ai_summary(result),
+           failure=lambda err: self.status.setText("AI summary failed: " + err), timeout=90.0)
+
+    def _set_ai_summary(self, result: dict) -> None:
+        self.executive_summary.setPlainText(str(result.get("summary", "")))
+        self.status.setText("AI draft from " + str(result.get("provider", "configured provider")) + " · human review required.")
+
+    def save_note(self) -> None:
+        engagement_id = self._engagement_id()
+        title = self.note_title.text().strip()
+        body = self.note_body.text().strip()
+        if not engagement_id or not title or not body:
+            self.status.setText("Select an engagement and enter a note title and body.")
+            return
+        self.api("POST", "/api/v42/notes/add", {
+            "engagement_id": engagement_id, "title": title, "body": body,
+        }, success=lambda _result: (
+            self.note_title.clear(), self.note_body.clear(),
+            self.status.setText("Note saved."), self.refresh_engagement_data(),
+        ), failure=lambda err: self.status.setText("Could not save note: " + err))
+
     def export_report(self) -> None:
         format_name = str(self.format.currentData() or "markdown")
         if not self.confirm(self, "Export findings report", f"Export all saved findings as {format_name.upper()} to the local evidence folder?"):
@@ -1617,6 +1666,45 @@ class EngagementStudioPage(WorkspacePage):
         cve_row.addWidget(import_project_button)
         root.addLayout(cve_row)
 
+        analysis_row = QHBoxLayout()
+        self.include_nvd = QCheckBox("Send product/version strings to NVD for candidate CVEs")
+        analyze_button = QPushButton("Two-Phase Analysis")
+        analyze_button.clicked.connect(self.analyze_engagement)
+        ai_summary_button = QPushButton("Draft AI Summary")
+        ai_summary_button.clicked.connect(self.generate_ai_summary)
+        analysis_row.addWidget(self.include_nvd)
+        analysis_row.addWidget(analyze_button)
+        analysis_row.addWidget(ai_summary_button)
+        root.addLayout(analysis_row)
+
+        self.executive_summary = QPlainTextEdit()
+        self.executive_summary.setPlaceholderText("Executive summary · AI draft can be edited. Include verified observations, limitations, and next steps.")
+        self.executive_summary.setMaximumHeight(100)
+        self.methodology = QPlainTextEdit()
+        self.methodology.setPlaceholderText("Methodology: approved checks, tools, test window, and limitations.")
+        self.methodology.setMaximumHeight(70)
+        self.roadmap = QPlainTextEdit()
+        self.roadmap.setPlaceholderText("Remediation roadmap and retest recommendations.")
+        self.roadmap.setMaximumHeight(70)
+        root.addWidget(QLabel("Executive Summary"))
+        root.addWidget(self.executive_summary)
+        root.addWidget(QLabel("Methodology"))
+        root.addWidget(self.methodology)
+        root.addWidget(QLabel("Remediation Roadmap"))
+        root.addWidget(self.roadmap)
+
+        note_row = QHBoxLayout()
+        self.note_title = QLineEdit()
+        self.note_title.setPlaceholderText("Note title")
+        self.note_body = QLineEdit()
+        self.note_body.setPlaceholderText("Research notes / evidence reference — do not paste credentials")
+        note_button = QPushButton("Save Note")
+        note_button.clicked.connect(self.save_note)
+        note_row.addWidget(self.note_title, 1)
+        note_row.addWidget(self.note_body, 2)
+        note_row.addWidget(note_button)
+        root.addLayout(note_row)
+
         report_row = QHBoxLayout()
         self.report_format = QComboBox()
         for label, value in (
@@ -1922,7 +2010,13 @@ class EngagementStudioPage(WorkspacePage):
         if not self.confirm(self, "Build guided report", "Generate a local " + fmt.upper() + " report for the selected engagement?"):
             return
         self.api("POST", "/api/v42/report/export", {
-            "engagement_id": engagement_id, "format": fmt,
+            "engagement_id": engagement_id,
+            "format": fmt,
+            "executive_summary": self.executive_summary.toPlainText(),
+            "sections": {
+                "Methodology": self.methodology.toPlainText(),
+                "Remediation Roadmap": self.roadmap.toPlainText(),
+            },
         }, success=self._report_exported,
            failure=lambda err: self.status.setText("Report export failed: " + err), timeout=60.0)
 

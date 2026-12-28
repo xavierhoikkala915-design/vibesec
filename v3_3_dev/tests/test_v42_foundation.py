@@ -163,5 +163,81 @@ class VibeSec42FoundationTests(unittest.TestCase):
             pdf_report = export_report([finding], Path(tmp), "pdf")
             self.assertTrue(Path(pdf_report["path"]).read_bytes().startswith(b"%PDF"))
 
+
+    def test_analysis_inventory_dedup_prioritization_and_attack_chains(self):
+        from vibesec_v33.v42.analysis import (
+            analyze_engagement, classify_target, detect_waf_hints,
+        )
+        assets = [{
+            "id": "asset-1",
+            "address": "https://lab.example",
+            "asset_type": "web_app",
+            "metadata": {
+                "ports": [
+                    {"port": 443, "protocol": "tcp", "state": "open", "service": "https",
+                     "product": "ExampleServer", "version": "1.2"},
+                    {"port": 3306, "protocol": "tcp", "state": "open", "service": "mysql"},
+                ]
+            },
+        }]
+        findings = [
+            {"id": "f1", "asset_id": "asset-1", "title": "Exposed database service", "severity": "medium",
+             "cvss": 6.5, "confidence": "confirmed", "cve_id": ""},
+            {"id": "f2", "asset_id": "asset-1", "title": "Exposed database service ", "severity": "low",
+             "cvss": 3.1, "confidence": "needs verification", "cve_id": ""},
+        ]
+        result = analyze_engagement(assets, findings)
+        self.assertEqual(result["phase_one"]["open_service_count"], 2)
+        self.assertEqual(result["deduplication"]["duplicate_count"], 1)
+        self.assertEqual(len(result["attack_chains"]), 1)
+        self.assertEqual(result["phase_two"]["status"], "not_requested")
+        self.assertEqual(result["prioritized_findings"][0]["id"], "f1")
+        self.assertEqual(classify_target("https://localhost")["classification"], "internal-or-lab")
+        hints = detect_waf_hints({"server": "cloudflare", "cf-ray": "abc"})
+        self.assertEqual(hints[0]["provider_hint"], "cloudflare")
+        self.assertFalse(hints[0]["verified_waf"])
+
+    def test_analysis_phase_two_uses_bounded_nvd_candidates(self):
+        from vibesec_v33.v42.analysis import fingerprint_assets, phase_two_cve_candidates
+        class FakeNVD:
+            def __init__(self):
+                self.queries = []
+            def search(self, query, limit=10):
+                self.queries.append(query)
+                return [{"cve_id": "CVE-2024-12345", "cvss": 8.0}]
+        phase_one = fingerprint_assets([{
+            "id": "a", "address": "https://example.test", "metadata": {
+                "ports": [
+                    {"port": 443, "state": "open", "product": "Example", "version": "2.1"},
+                    {"port": 80, "state": "open", "product": "Example", "version": "2.1"},
+                ]
+            }
+        }])
+        client = FakeNVD()
+        result = phase_two_cve_candidates(phase_one, client, max_queries=2)
+        self.assertEqual(len(client.queries), 1)
+        self.assertTrue(result["matches"][0]["requires_exact_version_and_configuration_review"])
+
+    def test_moving_asset_moves_its_findings_notes_and_scan_history(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = EngagementStore(Path(tmp) / "engagements.db")
+            first = store.create_engagement("First")
+            second = store.create_engagement("Second")
+            asset = store.add_asset(first["id"], "192.0.2.50", "network_host")
+            finding = store.add_finding({
+                "engagement_id": first["id"], "asset_id": asset["id"],
+                "title": "Review service", "severity": "low",
+            })
+            note = store.add_note(first["id"], "Evidence note", "Observed banner", asset["id"])
+            scan = store.begin_scan(first["id"], asset["id"], "nmap", "top20")
+            self.assertTrue(scan["started"])
+            self.assertTrue(store.move_asset(asset["id"], second["id"]))
+            self.assertEqual(store.search_findings(second["id"])[0]["id"], finding["id"])
+            self.assertEqual(store.list_notes(second["id"])[0]["id"], note["id"])
+            self.assertEqual(store.list_scans(second["id"])[0]["id"], scan["id"])
+            self.assertEqual(store.search_findings(first["id"]), [])
+
+
+
 if __name__ == "__main__":
     unittest.main()
