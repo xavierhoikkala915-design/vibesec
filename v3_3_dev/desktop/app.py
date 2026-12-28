@@ -17,9 +17,9 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget, QListWidget, QListWidgetItem,
 )
 from workspaces import (
-    AIStudioPage, AutomationCenterPage, ChromeCompanionPage, FindingsPage,
-    JavaScriptLabPage, ProjectsPage, ReportsPage, SecurityAnalyzerPage,
-    SettingsPage, TerminalWorkspacePage, ToolsPlaybooksPage,
+    AIStudioPage, AutomationCenterPage, ChromeCompanionPage, EngagementStudioPage,
+    FindingsPage, JavaScriptLabPage, ProjectsPage, ReportsPage,
+    SecurityAnalyzerPage, SettingsPage, TerminalWorkspacePage, ToolsPlaybooksPage,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -894,13 +894,13 @@ class MainWindow(QMainWindow):
         self.nav.setObjectName("navigation")
         sections = ["Dashboard", "Chat", "Built-in Browser", "Real Chrome + Extension",
                     "JavaScript Lab", "Automation Center", "Security Analyzer",
-                    "Tools & Playbooks", "Projects", "Findings", "Reports", "Terminal & Workspace", "Settings"]
+                    "Tools & Playbooks", "Projects", "Engagement Studio", "Findings", "Reports", "Terminal & Workspace", "Settings"]
         for name in sections:
             item = QListWidgetItem(name)
             self.nav.addItem(item)
         self.nav.setCurrentRow(0)
         side.addWidget(self.nav, 1)
-        foot = QLabel("V4.1 DEV · LINUX")
+        foot = QLabel("V4.2 DEV · LINUX")
         foot.setObjectName("muted")
         side.addWidget(foot)
 
@@ -953,7 +953,7 @@ class MainWindow(QMainWindow):
         hero_layout.setSpacing(18)
 
         hero_copy = QVBoxLayout()
-        hero_kicker = QLabel("VIBESEC 4.1  /  SECURITY WORKSTATION")
+        hero_kicker = QLabel("VIBESEC 4.2  /  SECURITY WORKSTATION")
         hero_kicker.setObjectName("dashboardKicker")
         hero_title = QLabel("Your security workspace.\nAll in one view.")
         hero_title.setObjectName("dashboardHeadline")
@@ -1101,6 +1101,7 @@ class MainWindow(QMainWindow):
             ("Security Analyzer", SecurityAnalyzerPage),
             ("Tools & Playbooks", ToolsPlaybooksPage),
             ("Projects", ProjectsPage),
+            ("Engagement Studio", EngagementStudioPage),
             ("Findings", FindingsPage),
             ("Reports", ReportsPage),
             ("Terminal & Workspace", TerminalWorkspacePage),
@@ -1191,6 +1192,7 @@ class MainWindow(QMainWindow):
                     "JavaScript Lab": ("load_snippets",),
                     "Automation Center": ("refresh_history",),
                     "Projects": ("refresh_scope", "refresh_projects"),
+                    "Engagement Studio": ("refresh_engagements",),
                     "Findings": ("refresh", "load_projects"),
                     "Settings": ("refresh_connection",),
                     "Tools & Playbooks": ("refresh_inventory",),

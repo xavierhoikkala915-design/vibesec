@@ -217,6 +217,14 @@ class EngagementStore:
                 "UPDATE assets SET engagement_id=? WHERE id=?",
                 (str(destination_engagement_id), str(asset_id)),
             )
+            if cursor.rowcount:
+                # Keep all asset-linked records together when an asset moves
+                # between engagements, matching PenPeeper's device reassignment.
+                for table in ("findings", "notes", "scan_runs"):
+                    conn.execute(
+                        f"UPDATE {table} SET engagement_id=? WHERE asset_id=?",
+                        (str(destination_engagement_id), str(asset_id)),
+                    )
             return cursor.rowcount > 0
 
     def add_finding(self, payload: dict) -> dict:
@@ -366,6 +374,19 @@ class EngagementStore:
                 (row["id"], row["engagement_id"], row["asset_id"], row["title"], row["body"], row["note_type"], self._json(row["metadata"]), row["created_at"]),
             )
         return row
+
+    def list_notes(self, engagement_id: str, limit: int = 200) -> list[dict]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM notes WHERE engagement_id=? ORDER BY created_at DESC LIMIT ?",
+                (str(engagement_id), max(1, min(int(limit), 500))),
+            )
+            result = []
+            for row in rows:
+                item = dict(row)
+                item["metadata"] = json.loads(item.pop("metadata_json"))
+                result.append(item)
+            return result
 
     def begin_scan(
         self,

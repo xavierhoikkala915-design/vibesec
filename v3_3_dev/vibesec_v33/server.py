@@ -22,6 +22,11 @@ from .config import (
 from .scope import ScopeError, ScopeManager
 from .reports import export_findings
 from .store import Store
+from .v42.command_engine import CommandExecutor
+from .v42.engagement_store import EngagementStore
+from .v42.nvd import NVDClient
+from .v42.project_bundle import decrypt_project_bundle, encrypt_project_bundle
+from .v42.reporting import export_report
 
 
 def _load_or_create_token() -> str:
@@ -50,6 +55,9 @@ BROWSER = BrowserWorker(SCOPE)
 EVENTS = BROWSER._emit
 WORKFLOWS = WorkflowRunner(BROWSER, SCOPE, EVENTS)
 STORE = Store()
+ENGAGEMENTS = EngagementStore()
+COMMAND_EXECUTOR = CommandExecutor()
+NVD = NVDClient()
 EXTENSION_CONTEXT: dict | None = None
 EXTENSION_LOCK = threading.RLock()
 EXTENSION_COMMAND: dict | None = None
@@ -141,12 +149,12 @@ class V33Handler(BaseHTTPRequestHandler):
     def _error(self, message: str, status: int = 400):
         self._json({"error": str(message)[:1200]}, status)
 
-    def _body(self) -> dict:
+    def _body(self, max_bytes: int = MAX_BODY_BYTES) -> dict:
         try:
             length = int(self.headers.get("Content-Length", "0"))
         except ValueError:
             raise ValueError("Invalid content length.")
-        if length < 0 or length > MAX_BODY_BYTES:
+        if length < 0 or length > max_bytes:
             raise ValueError("Request body is too large.")
         raw = self.rfile.read(length)
         value = json.loads(raw.decode("utf-8")) if raw else {}
@@ -244,6 +252,37 @@ class V33Handler(BaseHTTPRequestHandler):
                 return self._json(BROWSER.call("storage"))
             if path == "/api/browser/security":
                 return self._json(BROWSER.call("security"))
+            if path == "/api/v42/health":
+                return self._json({"status": "ok", "version": "4.2-dev"})
+            if path == "/api/v42/engagements":
+                return self._json({"engagements": ENGAGEMENTS.list_engagements()})
+            if path == "/api/v42/assets":
+                engagement_id = parse_qs(parsed.query).get("engagement_id", [""])[0]
+                if not engagement_id:
+                    return self._error("engagement_id is required.")
+                return self._json({"assets": ENGAGEMENTS.list_assets(engagement_id)})
+            if path == "/api/v42/findings":
+                query = parse_qs(parsed.query)
+                engagement_id = query.get("engagement_id", [""])[0] or None
+                return self._json({"findings": ENGAGEMENTS.search_findings(
+                    engagement_id=engagement_id,
+                    query=query.get("query", [""])[0],
+                    severity=query.get("severity", [None])[0] or None,
+                    status=query.get("status", [None])[0] or None,
+                    tag=query.get("tag", [None])[0] or None,
+                )})
+            if path == "/api/v42/scans":
+                engagement_id = parse_qs(parsed.query).get("engagement_id", [""])[0]
+                if not engagement_id:
+                    return self._error("engagement_id is required.")
+                return self._json({"scans": ENGAGEMENTS.list_scans(engagement_id)})
+            if path == "/api/v42/notes":
+                engagement_id = parse_qs(parsed.query).get("engagement_id", [""])[0]
+                if not engagement_id:
+                    return self._error("engagement_id is required.")
+                return self._json({"notes": ENGAGEMENTS.list_notes(engagement_id)})
+            if path == "/api/v42/tool-inventory":
+                return self._json({"tools": COMMAND_EXECUTOR.inventory()})
             if path == "/api/projects":
                 return self._json({"projects": STORE.projects()})
             if path == "/api/findings":
@@ -281,7 +320,203 @@ class V33Handler(BaseHTTPRequestHandler):
             return self._error("Missing or invalid VibeSec local pairing token.", 403)
         path = urlparse(self.path).path
         try:
-            data = self._body()
+            data = self._body(max_bytes=16 * 1024 * 1024 if path == "/api/v42/project/import" else MAX_BODY_BYTES)
+            if path == "/api/v42/engagements/create":
+                row = ENGAGEMENTS.create_engagement(
+                    str(data.get("name", "")),
+                    str(data.get("client", "")),
+                    str(data.get("notes", "")),
+                )
+                EVENTS("engagement", "Created a VibeSec 4.2 engagement.", engagement=row["name"])
+                return self._json({"engagement": row})
+            if path == "/api/v42/assets/add":
+                asset = ENGAGEMENTS.add_asset(
+                    str(data.get("engagement_id", "")),
+                    str(data.get("address", "")),
+                    str(data.get("asset_type", "network_host")),
+                    str(data.get("label", "")),
+                    data.get("metadata") if isinstance(data.get("metadata"), dict) else {},
+                )
+                EVENTS("asset", "Added an asset to a VibeSec 4.2 engagement.", asset=asset["address"])
+                return self._json({"asset": asset})
+            if path == "/api/v42/findings/add":
+                finding_payload = data.get("finding", {})
+                if not isinstance(finding_payload, dict):
+                    return self._error("Finding must be an object.")
+                finding = ENGAGEMENTS.add_finding(finding_payload)
+                EVENTS("finding", "Added a VibeSec 4.2 finding.", title=finding["title"], severity=finding["severity"])
+                return self._json({"finding": finding})
+            if path == "/api/v42/findings/link-cve":
+                linked = ENGAGEMENTS.link_cve(str(data.get("finding_id", "")), str(data.get("cve_id", "")))
+                return self._json({"linked": linked})
+            if path == "/api/v42/notes/add":
+                note = ENGAGEMENTS.add_note(
+                    str(data.get("engagement_id", "")),
+                    str(data.get("title", "")),
+                    str(data.get("body", "")),
+                    str(data.get("asset_id", "")) or None,
+                    str(data.get("note_type", "note")),
+                    data.get("metadata") if isinstance(data.get("metadata"), dict) else {},
+                )
+                return self._json({"note": note})
+            if path == "/api/v42/scans/import":
+                imported = ENGAGEMENTS.import_external_scan(
+                    str(data.get("engagement_id", "")),
+                    str(data.get("format", "")),
+                    str(data.get("content", "")),
+                )
+                EVENTS("scan_import", "Imported scan assets into a VibeSec 4.2 engagement.", count=imported["imported_assets"])
+                return self._json(imported)
+            if path == "/api/v42/scans/run":
+                if data.get("authorization_confirmed") is not True:
+                    return self._error("Confirm ownership or written authorization for this target.", 403)
+                engagement_id = str(data.get("engagement_id", ""))
+                profile = str(data.get("profile", ""))[:80]
+                target = str(data.get("target", ""))[:500]
+                tool_by_profile = {
+                    "dns-a": "dig", "dns-mx": "dig",
+                    "tls-certificate": "openssl",
+                    "nmap-connect-top20": "nmap",
+                    "searchsploit-reference": "searchsploit",
+                }
+                tool = tool_by_profile.get(profile)
+                if not tool:
+                    return self._error("This profile is not enabled in VibeSec 4.2.")
+                scan = ENGAGEMENTS.begin_scan(engagement_id, None, tool, profile)
+                if not scan.get("started"):
+                    return self._json({"status": "skipped", "reason": scan.get("reason"), "existing_scan_id": scan.get("existing_scan_id")})
+                try:
+                    result = COMMAND_EXECUTOR.execute(
+                        profile,
+                        target,
+                        approval=str(data.get("approval", "deny")),
+                        scope_check=SCOPE.is_allowed,
+                        timeout_seconds=data.get("timeout_seconds", 60),
+                    ).to_dict()
+                except Exception as exc:
+                    ENGAGEMENTS.finish_scan(scan["id"], "failed", str(exc)[:1000])
+                    raise
+                stored_status = "completed" if result.get("status") == "completed" else ("timed_out" if result.get("status") == "timed_out" else "failed")
+                ENGAGEMENTS.finish_scan(scan["id"], stored_status, str(result.get("output", ""))[:3500])
+                result["scan_id"] = scan["id"]
+                EVENTS("scan", "Completed an approved VibeSec 4.2 scan profile.", profile=profile, target=target, status=result.get("status"))
+                return self._json({"status": result.get("status"), "result": result})
+            if path == "/api/v42/nvd/lookup":
+                return self._json({"vulnerability": NVD.lookup(str(data.get("cve_id", "")))})
+            if path == "/api/v42/nvd/search":
+                return self._json({"vulnerabilities": NVD.search(str(data.get("keyword", "")), int(data.get("limit", 10)))})
+            if path == "/api/v42/project/export":
+                engagement_id = str(data.get("engagement_id", ""))
+                engagements = {row["id"]: row for row in ENGAGEMENTS.list_engagements()}
+                engagement = engagements.get(engagement_id)
+                if not engagement:
+                    return self._error("Engagement does not exist.")
+                payload = {
+                    "format": "vibesec-project",
+                    "version": 1,
+                    "exported_at": __import__("time").strftime("%Y-%m-%d %H:%M:%S"),
+                    "engagement": engagement,
+                    "assets": ENGAGEMENTS.list_assets(engagement_id),
+                    "findings": ENGAGEMENTS.search_findings(engagement_id=engagement_id, limit=500),
+                    "scans": ENGAGEMENTS.list_scans(engagement_id),
+                    "notes": ENGAGEMENTS.list_notes(engagement_id),
+                }
+                encrypted = encrypt_project_bundle(payload, str(data.get("passphrase", "")))
+                filename = "vibesec-project-" + engagement_id[:12] + ".v42"
+                return self._json({"filename": filename, "bundle_b64": __import__("base64").b64encode(encrypted).decode("ascii")})
+            if path == "/api/v42/project/import":
+                import base64
+                encoded = str(data.get("bundle_b64", ""))
+                if len(encoded) > 15 * 1024 * 1024:
+                    return self._error("Encrypted bundle exceeds the upload limit.")
+                try:
+                    payload = decrypt_project_bundle(base64.b64decode(encoded, validate=True), str(data.get("passphrase", "")))
+                except (ValueError, TypeError) as exc:
+                    return self._error(str(exc))
+                if payload.get("format") != "vibesec-project" or payload.get("version") != 1:
+                    return self._error("This VibeSec project bundle version is not supported.")
+                source = payload.get("engagement", {})
+                if not isinstance(source, dict) or not isinstance(payload.get("assets", []), list) or not isinstance(payload.get("findings", []), list):
+                    return self._error("Project bundle structure is invalid.")
+                created = ENGAGEMENTS.create_engagement(
+                    str(source.get("name", "Imported engagement"))[:120],
+                    str(source.get("client", ""))[:160],
+                    str(source.get("notes", ""))[:8000],
+                )
+                asset_map = {}
+                for item in payload.get("assets", [])[:1000]:
+                    if not isinstance(item, dict):
+                        continue
+                    new_asset = ENGAGEMENTS.add_asset(
+                        created["id"],
+                        str(item.get("address", "")),
+                        str(item.get("asset_type", "network_host")),
+                        str(item.get("label", "")),
+                        item.get("metadata") if isinstance(item.get("metadata"), dict) else {},
+                    )
+                    asset_map[str(item.get("id", ""))] = new_asset["id"]
+                imported_notes = 0
+                for item in payload.get("notes", [])[:2000]:
+                    if not isinstance(item, dict):
+                        continue
+                    ENGAGEMENTS.add_note(
+                        created["id"],
+                        str(item.get("title", "Imported note"))[:160],
+                        str(item.get("body", ""))[:20000],
+                        asset_map.get(str(item.get("asset_id", ""))),
+                        str(item.get("note_type", "note"))[:40],
+                        item.get("metadata") if isinstance(item.get("metadata"), dict) else {},
+                    )
+                    imported_notes += 1
+                imported_scans = 0
+                for item in payload.get("scans", [])[:1000]:
+                    if not isinstance(item, dict):
+                        continue
+                    scan = ENGAGEMENTS.begin_scan(
+                        created["id"],
+                        asset_map.get(str(item.get("asset_id", ""))),
+                        str(item.get("tool", "imported"))[:60],
+                        str(item.get("profile", "external-import"))[:80],
+                        cooldown_seconds=30,
+                    )
+                    if scan.get("started"):
+                        status = str(item.get("status", "imported")).lower()
+                        if status not in {"completed", "failed", "cancelled", "imported", "timed_out"}:
+                            status = "imported"
+                        ENGAGEMENTS.finish_scan(scan["id"], status, str(item.get("output_summary", ""))[:4000])
+                        imported_scans += 1
+                imported_findings = 0
+                for item in payload.get("findings", [])[:5000]:
+                    if not isinstance(item, dict):
+                        continue
+                    copy = dict(item)
+                    copy["engagement_id"] = created["id"]
+                    copy["asset_id"] = asset_map.get(str(item.get("asset_id", "")))
+                    ENGAGEMENTS.add_finding(copy)
+                    imported_findings += 1
+                EVENTS("engagement", "Imported an encrypted VibeSec 4.2 project bundle.", engagement=created["name"])
+                return self._json({
+                    "engagement": created,
+                    "assets_imported": len(asset_map),
+                    "findings_imported": imported_findings,
+                    "notes_imported": imported_notes,
+                    "scans_imported": imported_scans,
+                })
+            if path == "/api/v42/report/export":
+                engagement_id = str(data.get("engagement_id", ""))
+                if not any(row["id"] == engagement_id for row in ENGAGEMENTS.list_engagements()):
+                    return self._error("Select an existing engagement before exporting a report.")
+                findings = ENGAGEMENTS.search_findings(engagement_id=engagement_id, limit=500)
+                report = export_report(
+                    findings,
+                    EVIDENCE_DIR,
+                    str(data.get("format", "markdown")),
+                    title=str(data.get("title", "VibeSec Security Assessment Report")),
+                    executive_summary=str(data.get("executive_summary", "")),
+                    sections=data.get("sections") if isinstance(data.get("sections"), dict) else {},
+                )
+                EVENTS("report", "Exported a VibeSec 4.2 guided report.", path=report["path"], count=report["count"])
+                return self._json(report)
             if path == "/api/shutdown":
                 # The desktop supervisor is the only caller expected to use this
                 # authenticated, loopback-only endpoint. Shutdown must run off

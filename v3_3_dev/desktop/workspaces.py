@@ -1496,3 +1496,439 @@ class SettingsPage(WorkspacePage):
             self.status.setText("Folder does not exist yet: " + str(path))
             return
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
+
+
+class EngagementStudioPage(WorkspacePage):
+    """VibeSec 4.2 engagement, asset, command, finding, and report workspace."""
+
+    PROFILES = (
+        ("DNS A-record lookup", "dns-a"),
+        ("DNS MX-record lookup", "dns-mx"),
+        ("TLS certificate inspection", "tls-certificate"),
+        ("Nmap conservative top-20 TCP connect", "nmap-connect-top20"),
+        ("SearchSploit local reference search", "searchsploit-reference"),
+    )
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        import base64
+
+        self._base64 = base64
+        root = QVBoxLayout(self)
+        root.addWidget(self.heading("VIBESEC 4.2 · ENGAGEMENT STUDIO"))
+        root.addWidget(self.muted(
+            "Gather assets, run approved safe profiles, organize findings, import scan results, "
+            "look up CVEs, and export encrypted project bundles and guided reports. "
+            "Active network checks require an exact authorized origin in Scope Manager."
+        ))
+
+        create_row = QHBoxLayout()
+        self.engagement_name = QLineEdit()
+        self.engagement_name.setPlaceholderText("New engagement name")
+        self.engagement_client = QLineEdit()
+        self.engagement_client.setPlaceholderText("Client / lab (optional)")
+        create_button = QPushButton("Create Engagement")
+        create_button.setObjectName("primaryButton")
+        create_button.clicked.connect(self.create_engagement)
+        create_row.addWidget(self.engagement_name, 2)
+        create_row.addWidget(self.engagement_client, 1)
+        create_row.addWidget(create_button)
+        root.addLayout(create_row)
+
+        select_row = QHBoxLayout()
+        self.engagement = QComboBox()
+        self.engagement.setMinimumWidth(260)
+        self.engagement.currentIndexChanged.connect(self.refresh_engagement_data)
+        refresh_button = QPushButton("Refresh")
+        refresh_button.clicked.connect(self.refresh_engagements)
+        select_row.addWidget(QLabel("Active engagement"))
+        select_row.addWidget(self.engagement, 1)
+        select_row.addWidget(refresh_button)
+        root.addLayout(select_row)
+
+        asset_row = QHBoxLayout()
+        self.asset_address = QLineEdit()
+        self.asset_address.setPlaceholderText("Authorized asset hostname, IP, or web origin")
+        self.asset_type = QComboBox()
+        for label, value in (
+            ("Network host", "network_host"), ("Web app", "web_app"),
+            ("Router", "router"), ("Workstation", "workstation"),
+            ("Service", "service"), ("Non-device", "non_device"),
+        ):
+            self.asset_type.addItem(label, value)
+        self.asset_label = QLineEdit()
+        self.asset_label.setPlaceholderText("Asset label")
+        asset_button = QPushButton("Add Asset")
+        asset_button.clicked.connect(self.add_asset)
+        import_button = QPushButton("Import Scan")
+        import_button.clicked.connect(self.import_scan)
+        asset_row.addWidget(self.asset_address, 2)
+        asset_row.addWidget(self.asset_type)
+        asset_row.addWidget(self.asset_label, 1)
+        asset_row.addWidget(asset_button)
+        asset_row.addWidget(import_button)
+        root.addLayout(asset_row)
+
+        command_row = QHBoxLayout()
+        self.command_target = QLineEdit()
+        self.command_target.setPlaceholderText("Target origin / hostname; must be in Scope Manager")
+        self.command_profile = QComboBox()
+        for label, value in self.PROFILES:
+            self.command_profile.addItem(label, value)
+        self.command_approval = QComboBox()
+        self.command_approval.addItem("Ask each time · Allow Once", "allow_once")
+        self.command_approval.addItem("Always Allow this profile", "always_allow")
+        run_button = QPushButton("Review & Run")
+        run_button.setObjectName("primaryButton")
+        run_button.clicked.connect(self.run_profile)
+        command_row.addWidget(self.command_target, 2)
+        command_row.addWidget(self.command_profile, 2)
+        command_row.addWidget(self.command_approval)
+        command_row.addWidget(run_button)
+        root.addLayout(command_row)
+        self.authorization_ack = QCheckBox("I own this target or have explicit authorization for this assessment.")
+        root.addWidget(self.authorization_ack)
+
+        finding_row = QHBoxLayout()
+        self.finding_title = QLineEdit()
+        self.finding_title.setPlaceholderText("Finding title")
+        self.finding_severity = QComboBox()
+        for value in ("info", "low", "medium", "high", "critical"):
+            self.finding_severity.addItem(value.title(), value)
+        save_finding = QPushButton("Save Finding")
+        save_finding.clicked.connect(self.save_finding)
+        finding_row.addWidget(self.finding_title, 2)
+        finding_row.addWidget(self.finding_severity)
+        finding_row.addWidget(save_finding)
+        root.addLayout(finding_row)
+
+        cve_row = QHBoxLayout()
+        self.cve_query = QLineEdit()
+        self.cve_query.setPlaceholderText("CVE-2024-12345 or product/version search")
+        lookup_button = QPushButton("NVD Lookup")
+        lookup_button.clicked.connect(self.lookup_nvd)
+        export_button = QPushButton("Export Encrypted Project")
+        export_button.clicked.connect(self.export_project)
+        import_project_button = QPushButton("Import Encrypted Project")
+        import_project_button.clicked.connect(self.import_project)
+        cve_row.addWidget(self.cve_query, 2)
+        cve_row.addWidget(lookup_button)
+        cve_row.addWidget(export_button)
+        cve_row.addWidget(import_project_button)
+        root.addLayout(cve_row)
+
+        report_row = QHBoxLayout()
+        self.report_format = QComboBox()
+        for label, value in (
+            ("PDF", "pdf"), ("HTML", "html"), ("Markdown", "markdown"),
+            ("CSV", "csv"), ("JSON", "json"),
+        ):
+            self.report_format.addItem(label, value)
+        report_button = QPushButton("Build Guided Report")
+        report_button.clicked.connect(self.export_report)
+        report_row.addWidget(QLabel("Report format"))
+        report_row.addWidget(self.report_format)
+        report_row.addWidget(report_button)
+        report_row.addStretch(1)
+        root.addLayout(report_row)
+
+        self.status = self.muted("Ready. Create or select an engagement to begin.")
+        root.addWidget(self.status)
+        self.output = self.output_box("Engagement assets, findings, scan results, and report locations will appear here.")
+        root.addWidget(self.output, 1)
+        self.refresh_engagements()
+
+    def _engagement_id(self) -> str:
+        return str(self.engagement.currentData() or "")
+
+    def refresh_engagements(self) -> None:
+        self.api("GET", "/api/v42/engagements", success=self._show_engagements,
+                 failure=lambda err: self.status.setText("Engagement service unavailable: " + err))
+
+    def _show_engagements(self, result: dict) -> None:
+        selected = self._engagement_id()
+        self.engagement.clear()
+        rows = result.get("engagements", [])
+        for row in rows:
+            self.engagement.addItem(
+                str(row.get("name", "Engagement")) + ((" · " + str(row.get("client"))) if row.get("client") else ""),
+                str(row.get("id", "")),
+            )
+        if selected:
+            index = self.engagement.findData(selected)
+            if index >= 0:
+                self.engagement.setCurrentIndex(index)
+        self.refresh_engagement_data()
+
+    def create_engagement(self) -> None:
+        name = self.engagement_name.text().strip()
+        if not name:
+            self.status.setText("Enter an engagement name.")
+            return
+        if not self.confirm(self, "Create engagement", "Create a new local VibeSec 4.2 engagement?\\n\\n" + name):
+            return
+        self.api("POST", "/api/v42/engagements/create", {
+            "name": name, "client": self.engagement_client.text().strip(),
+        }, success=lambda _result: (
+            self.engagement_name.clear(), self.engagement_client.clear(),
+            self.status.setText("Engagement created."), self.refresh_engagements(),
+        ), failure=lambda err: self.status.setText("Could not create engagement: " + err))
+
+    def refresh_engagement_data(self, *_args) -> None:
+        engagement_id = self._engagement_id()
+        if not engagement_id or not hasattr(self, "output"):
+            return
+        from urllib.parse import quote
+        encoded = quote(engagement_id, safe="")
+        def assets_loaded(assets_result: dict) -> None:
+            self._last_assets = assets_result.get("assets", [])
+            self._refresh_findings_and_scans(engagement_id)
+        self.api("GET", "/api/v42/assets?engagement_id=" + encoded, success=assets_loaded,
+                 failure=lambda err: self.status.setText("Could not load assets: " + err))
+
+    def _refresh_findings_and_scans(self, engagement_id: str) -> None:
+        from urllib.parse import quote
+        encoded = quote(engagement_id, safe="")
+        self.api("GET", "/api/v42/findings?engagement_id=" + encoded,
+                 success=lambda result: self._render_engagement_data(result.get("findings", []), self._last_assets, []),
+                 failure=lambda err: self.status.setText("Could not load findings: " + err))
+        self.api("GET", "/api/v42/scans?engagement_id=" + encoded,
+                 success=lambda result: self._render_engagement_data(
+                     getattr(self, "_last_findings", []), self._last_assets, result.get("scans", [])
+                 ),
+                 failure=lambda err: self.status.setText("Could not load scans: " + err))
+        self._last_findings = []
+
+    def _render_engagement_data(self, findings: list, assets: list, scans: list) -> None:
+        if findings:
+            self._last_findings = findings
+        rows = ["ASSETS"]
+        rows.extend(
+            f"{item.get('icon', '📄')} {item.get('label') or item.get('address')} · {item.get('asset_type')} · {item.get('address')}"
+            for item in assets
+        )
+        if not assets:
+            rows.append("No assets recorded.")
+        rows.extend(["", "FINDINGS"])
+        rows.extend(
+            f"[{str(item.get('severity', 'info')).upper()}] {item.get('title')} · {item.get('status')} · CVSS {item.get('cvss') or 'N/A'} · {item.get('cve_id') or 'No CVE'}"
+            for item in (findings or getattr(self, "_last_findings", []))
+        )
+        if not findings and not getattr(self, "_last_findings", []):
+            rows.append("No findings recorded.")
+        rows.extend(["", "SCAN HISTORY"])
+        rows.extend(
+            f"{item.get('tool')} / {item.get('profile')} · {item.get('status')} · {item.get('output_summary', '')}"
+            for item in scans
+        )
+        if not scans:
+            rows.append("No scans recorded.")
+        self.output.setPlainText("\\n".join(rows))
+
+    def add_asset(self) -> None:
+        engagement_id = self._engagement_id()
+        address = self.asset_address.text().strip()
+        if not engagement_id:
+            self.status.setText("Create or select an engagement first.")
+            return
+        if not address and self.asset_type.currentData() != "non_device":
+            self.status.setText("Enter an asset address or identifier.")
+            return
+        self.api("POST", "/api/v42/assets/add", {
+            "engagement_id": engagement_id, "address": address,
+            "asset_type": str(self.asset_type.currentData()),
+            "label": self.asset_label.text().strip(),
+        }, success=lambda _result: (
+            self.asset_address.clear(), self.asset_label.clear(),
+            self.status.setText("Asset added."), self.refresh_engagement_data(),
+        ), failure=lambda err: self.status.setText("Could not add asset: " + err))
+
+    def run_profile(self) -> None:
+        engagement_id = self._engagement_id()
+        target = self.command_target.text().strip()
+        if not engagement_id:
+            self.status.setText("Select an engagement first.")
+            return
+        if not target:
+            self.status.setText("Enter the exact authorized target.")
+            return
+        if not self.authorization_ack.isChecked():
+            self.status.setText("Confirm ownership or written authorization before running an active profile.")
+            return
+        profile = str(self.command_profile.currentData() or "")
+        label = self.command_profile.currentText()
+        approval = str(self.command_approval.currentData() or "allow_once")
+        message = (
+            "VibeSec will run this reviewed profile:\\n\\n"
+            + label + "\\nTarget: " + target + "\\n\\n"
+            "The backend will re-check exact-origin scope. The command uses fixed arguments, "
+            "a bounded timeout, and limited output. Continue?"
+        )
+        if not self.confirm(self, "Approve assessment command", message):
+            return
+        self.api("POST", "/api/v42/scans/run", {
+            "engagement_id": engagement_id,
+            "profile": profile,
+            "target": target,
+            "approval": approval,
+            "authorization_confirmed": True,
+        }, success=self._command_finished,
+           failure=lambda err: self.status.setText("Command blocked or failed: " + err),
+           timeout=200.0)
+
+    def _command_finished(self, result: dict) -> None:
+        self.authorization_ack.setChecked(False)
+        self.status.setText("Assessment step: " + str(result.get("status", "unknown")))
+        self.output.setPlainText(json.dumps(result, ensure_ascii=False, indent=2, default=str))
+        self.refresh_engagement_data()
+
+    def save_finding(self) -> None:
+        engagement_id = self._engagement_id()
+        title = self.finding_title.text().strip()
+        if not engagement_id or not title:
+            self.status.setText("Select an engagement and enter a finding title.")
+            return
+        payload = {
+            "engagement_id": engagement_id,
+            "title": title,
+            "severity": str(self.finding_severity.currentData() or "info"),
+            "confidence": "needs verification",
+            "status": "incomplete",
+            "description": "Researcher-entered finding. Add evidence and verify impact before reporting.",
+            "source": "VibeSec 4.2 Engagement Studio",
+        }
+        if not self.confirm(self, "Save finding", "Save this finding as incomplete and needing verification?\\n\\n" + title):
+            return
+        self.api("POST", "/api/v42/findings/add", {"finding": payload},
+                 success=lambda _result: (self.finding_title.clear(), self.status.setText("Finding saved."), self.refresh_engagement_data()),
+                 failure=lambda err: self.status.setText("Could not save finding: " + err))
+
+    def lookup_nvd(self) -> None:
+        query = self.cve_query.text().strip()
+        if not query:
+            self.status.setText("Enter a CVE identifier or product/version keyword.")
+            return
+        if not self.confirm(self, "NVD lookup", "Send this lookup to the NIST National Vulnerability Database?\\n\\n" + query):
+            return
+        if query.upper().startswith("CVE-"):
+            self.api("POST", "/api/v42/nvd/lookup", {"cve_id": query},
+                     success=lambda result: self.output.setPlainText(json.dumps(result, ensure_ascii=False, indent=2)),
+                     failure=lambda err: self.status.setText("NVD lookup failed: " + err), timeout=25.0)
+        else:
+            self.api("POST", "/api/v42/nvd/search", {"keyword": query, "limit": 10},
+                     success=lambda result: self.output.setPlainText(json.dumps(result, ensure_ascii=False, indent=2)),
+                     failure=lambda err: self.status.setText("NVD search failed: " + err), timeout=25.0)
+
+    def import_scan(self) -> None:
+        engagement_id = self._engagement_id()
+        if not engagement_id:
+            self.status.setText("Select an engagement first.")
+            return
+        path, _selected = QFileDialog.getOpenFileName(
+            self, "Import scan result", str(Path.home()),
+            "Scan results (*.xml *.json *.csv);;All files (*)",
+        )
+        if not path:
+            return
+        file_path = Path(path)
+        raw = file_path.read_text(encoding="utf-8", errors="replace")
+        if len(raw.encode("utf-8")) > 800_000:
+            self.status.setText("This scan import exceeds the current 800 KB desktop upload limit.")
+            return
+        suffix = file_path.suffix.lower()
+        fmt = "nmap_xml" if suffix == ".xml" else ("json" if suffix == ".json" else ("csv" if suffix == ".csv" else ""))
+        if not fmt:
+            self.status.setText("Choose an Nmap XML, normalized JSON, or CSV scan file.")
+            return
+        if not self.confirm(self, "Import external scan", "Import these scan results into the selected VibeSec engagement?\\n\\n" + file_path.name):
+            return
+        self.api("POST", "/api/v42/scans/import", {
+            "engagement_id": engagement_id, "format": fmt, "content": raw,
+        }, success=lambda result: (self.status.setText(f"Imported {result.get('imported_assets', 0)} asset(s)."), self.refresh_engagement_data()),
+           failure=lambda err: self.status.setText("Scan import failed: " + err), timeout=30.0)
+
+    def export_project(self) -> None:
+        engagement_id = self._engagement_id()
+        if not engagement_id:
+            self.status.setText("Select an engagement first.")
+            return
+        from PySide6.QtWidgets import QInputDialog
+        passphrase, accepted = QInputDialog.getText(
+            self, "Encrypt Project Bundle", "Create a passphrase (at least 12 characters):",
+            QLineEdit.EchoMode.Password,
+        )
+        if not accepted:
+            return
+        if len(passphrase) < 12:
+            self.status.setText("Use a passphrase with at least 12 characters.")
+            return
+        path, _selected = QFileDialog.getSaveFileName(
+            self, "Save encrypted VibeSec project", str(Path.home() / "vibesec-project.v42"),
+            "VibeSec encrypted project (*.v42)",
+        )
+        if not path:
+            return
+        self.api("POST", "/api/v42/project/export", {
+            "engagement_id": engagement_id, "passphrase": passphrase,
+        }, success=lambda result: self._write_project_export(path, result),
+           failure=lambda err: self.status.setText("Project export failed: " + err), timeout=45.0)
+
+    def _write_project_export(self, path: str, result: dict) -> None:
+        try:
+            Path(path).write_bytes(self._base64.b64decode(result.get("bundle_b64", ""), validate=True))
+            try:
+                os.chmod(path, 0o600)
+            except OSError:
+                pass
+            self.status.setText("Encrypted project saved: " + path)
+        except (OSError, ValueError) as exc:
+            self.status.setText("Could not write encrypted project: " + str(exc))
+
+    def import_project(self) -> None:
+        path, _selected = QFileDialog.getOpenFileName(
+            self, "Open encrypted VibeSec project", str(Path.home()),
+            "VibeSec encrypted project (*.v42);;All files (*)",
+        )
+        if not path:
+            return
+        try:
+            raw = Path(path).read_bytes()
+            if len(raw) > 10 * 1024 * 1024 + 4096:
+                raise ValueError("Encrypted project exceeds the 10 MB limit.")
+            encoded = self._base64.b64encode(raw).decode("ascii")
+        except (OSError, ValueError) as exc:
+            self.status.setText("Could not read project bundle: " + str(exc))
+            return
+        from PySide6.QtWidgets import QInputDialog
+        passphrase, accepted = QInputDialog.getText(
+            self, "Decrypt Project Bundle", "Enter the project passphrase:",
+            QLineEdit.EchoMode.Password,
+        )
+        if not accepted:
+            return
+        if not self.confirm(self, "Import encrypted project", "Decrypt and add this engagement to VibeSec? Existing engagements will not be overwritten."):
+            return
+        self.api("POST", "/api/v42/project/import", {
+            "bundle_b64": encoded, "passphrase": passphrase,
+        }, success=lambda result: (self.status.setText("Project imported. Assets: " + str(result.get("assets_imported", 0)) + " · Findings: " + str(result.get("findings_imported", 0))), self.refresh_engagements()),
+           failure=lambda err: self.status.setText("Project import failed: " + err), timeout=60.0)
+
+    def export_report(self) -> None:
+        engagement_id = self._engagement_id()
+        if not engagement_id:
+            self.status.setText("Select an engagement first.")
+            return
+        fmt = str(self.report_format.currentData() or "pdf")
+        if not self.confirm(self, "Build guided report", "Generate a local " + fmt.upper() + " report for the selected engagement?"):
+            return
+        self.api("POST", "/api/v42/report/export", {
+            "engagement_id": engagement_id, "format": fmt,
+        }, success=self._report_exported,
+           failure=lambda err: self.status.setText("Report export failed: " + err), timeout=60.0)
+
+    def _report_exported(self, result: dict) -> None:
+        path = str(result.get("path", ""))
+        self.status.setText("Report exported · " + str(result.get("count", 0)) + " finding(s) · " + path)
+        if path and Path(path).is_file():
+            self.output.setPlainText("Report saved to:\\n" + path)
+            QDesktopServices.openUrl(QUrl.fromLocalFile(path))
