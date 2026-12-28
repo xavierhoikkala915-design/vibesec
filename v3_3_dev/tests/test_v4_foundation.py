@@ -85,6 +85,26 @@ class VibeSecV4FoundationTests(unittest.TestCase):
         self.assertIn('id="mainLayout" style="display:none"', source)
         self.assertNotIn("#mainLayout{display:none}", source)
 
+    def test_live_ai_streaming_is_wired_across_localhost_hud_and_desktop(self):
+        root = ROOT.parent
+        backend = (root / "vibesec_studio_v3.py").read_text(encoding="utf-8")
+        server = (ROOT / "vibesec_v33" / "server.py").read_text(encoding="utf-8")
+        web = (ROOT / "vibesec_v33" / "static" / "index.html").read_text(encoding="utf-8")
+        desktop = (ROOT / "desktop" / "workspaces.py").read_text(encoding="utf-8")
+        legacy_ui = (root / "v3_ui.html").read_text(encoding="utf-8")
+        self.assertIn('if path == "/chat/stream":', backend)
+        self.assertIn("def iter_ai_events(", backend)
+        self.assertIn(":streamGenerateContent", backend)
+        self.assertIn('"stream": True', backend)
+        self.assertIn('if path == "/api/assistant/stream":', server)
+        self.assertIn("function streamAssistant(", web)
+        self.assertIn('fetch("/api/assistant/stream"', web)
+        self.assertIn("response.body.getReader()", web)
+        self.assertIn("class AIStreamWorker(QThread):", desktop)
+        self.assertIn("worker.chunk.connect(self._stream_chunk)", desktop)
+        self.assertIn("fetch('/chat/stream'", legacy_ui)
+        self.assertIn("vibesec-chat-stream-delta", legacy_ui)
+
     def test_assistant_chat_modes_are_server_supported(self):
         source = (ROOT / "vibesec_v33" / "server.py").read_text(encoding="utf-8")
         self.assertIn('"chat": "You are VibeSec Chat', source)
