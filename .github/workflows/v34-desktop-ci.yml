@@ -50,6 +50,39 @@ jobs:
           python -m compileall -q v3_3_dev/vibesec_v33
           python -m compileall -q v3_3_dev/desktop
           python -m py_compile v3_3_dev/desktop/v4/launcher.py
+      - name: Check inline Web Studio JavaScript syntax
+        run: |
+          python - <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+
+          class ScriptCollector(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.in_inline_script = False
+                  self.current = []
+                  self.scripts = []
+
+              def handle_starttag(self, tag, attrs):
+                  if tag.lower() == "script" and not dict(attrs).get("src"):
+                      self.in_inline_script = True
+                      self.current = []
+
+              def handle_endtag(self, tag):
+                  if tag.lower() == "script" and self.in_inline_script:
+                      self.scripts.append("".join(self.current))
+                      self.in_inline_script = False
+                      self.current = []
+
+              def handle_data(self, data):
+                  if self.in_inline_script:
+                      self.current.append(data)
+
+          parser = ScriptCollector()
+          parser.feed(Path("v3_3_dev/vibesec_v33/static/index.html").read_text(encoding="utf-8"))
+          Path("/tmp/vibesec-inline.js").write_text("\\n;\\n".join(parser.scripts), encoding="utf-8")
+          PY
+          node --check /tmp/vibesec-inline.js
       - name: Run v3.3 and desktop static tests
         working-directory: v3_3_dev
         run: python -m unittest discover -s tests -v
