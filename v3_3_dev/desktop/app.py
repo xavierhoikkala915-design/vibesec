@@ -9,7 +9,7 @@ import urllib.request
 import webbrowser
 from pathlib import Path
 
-from PySide6.QtCore import QProcess, QTimer, Qt, Signal, QObject, QUrl
+from PySide6.QtCore import QProcess, QTimer, Qt, Signal, QObject, QUrl, QThread, Slot
 from PySide6.QtGui import QAction, QDesktopServices, QFont, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication, QComboBox, QDialog, QFrame, QHBoxLayout, QLabel, QLineEdit,
@@ -85,11 +85,57 @@ def _post_json(url: str, payload: dict, timeout: float = 2.0) -> dict:
     return value
 
 
+class BrowserApiWorker(QThread):
+    """Perform one loopback Browser Lab API request without blocking the Qt UI."""
+
+    completed = Signal(object, str)
+
+    def __init__(self, method: str, endpoint: str, payload: dict | None = None,
+                 timeout: float = 12.0, parent=None):
+        super().__init__(parent)
+        self.method = str(method).upper()
+        self.endpoint = str(endpoint)
+        self.payload = payload or {}
+        self.timeout = float(timeout)
+
+    def run(self) -> None:
+        try:
+            url = APP_URL + self.endpoint
+            if self.method == "GET":
+                result = _request_json(url, timeout=self.timeout)
+                if result is None:
+                    raise RuntimeError("VibeSec did not return a response. Check the local service and try again.")
+            elif self.method == "POST":
+                result = _post_json(url, self.payload, timeout=self.timeout)
+            else:
+                raise RuntimeError("Unsupported Browser Lab request method.")
+            self.completed.emit(result, "")
+        except Exception as exc:
+            self.completed.emit(None, str(exc))
+
+
+class DesktopHealthWorker(QThread):
+    """Poll desktop service health off the GUI thread."""
+
+    completed = Signal(object)
+
+    def run(self) -> None:
+        health = _request_json(HEALTH_URL, timeout=0.8)
+        ai = _request_json(V32_HEALTH_URL, timeout=0.8)
+        chrome = _request_json(APP_URL + "/api/extension/context", timeout=0.8) if health else None
+        self.completed.emit({"health": health, "ai": ai, "chrome": chrome})
+
+
 class BrowserLabPage(QWidget):
     """Native desktop controls for the existing isolated Playwright Browser Lab."""
 
+    browser_dispatch = Signal(object, object, str, str)
+
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
+        self._api_workers: set[BrowserApiWorker] = set()
+        self._pending_browser_requests: set[str] = set()
+        self.browser_dispatch.connect(self._dispatch_browser_request)
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         scroll = QScrollArea()
@@ -243,11 +289,38 @@ class BrowserLabPage(QWidget):
         root.addStretch(1)
 
         self._refresh_timer = QTimer(self)
+        self._refresh_timer.setInterval(6000)
         self._refresh_timer.timeout.connect(self.refresh_tabs)
-        self._refresh_timer.start(4000)
 
-    def _post(self, endpoint: str, payload: dict | None = None, timeout: float = 20.0) -> dict:
-        return _post_json(APP_URL + endpoint, payload or {}, timeout=timeout)
+    def _request_async(self, request_key: str, method: str, endpoint: str,
+                       payload: dict | None = None, timeout: float = 12.0,
+                       success=None, failure=None) -> bool:
+        """Submit a non-blocking Browser Lab request; duplicate polls are coalesced."""
+        if request_key in self._pending_browser_requests:
+            return False
+        self._pending_browser_requests.add(request_key)
+        worker = BrowserApiWorker(method, endpoint, payload, timeout, self)
+        self._api_workers.add(worker)
+        handlers = (success, failure)
+        worker.completed.connect(
+            lambda result, error, handlers=handlers, key=request_key:
+                self.browser_dispatch.emit(handlers, result, error, key)
+        )
+        worker.finished.connect(lambda worker=worker: self._api_workers.discard(worker))
+        worker.start()
+        return True
+
+    @Slot(object, object, str, str)
+    def _dispatch_browser_request(self, handlers, result, error: str, request_key: str) -> None:
+        self._pending_browser_requests.discard(request_key)
+        success, failure = handlers
+        if error:
+            if callable(failure):
+                failure(RuntimeError(error))
+            else:
+                self._show_error("Browser request", RuntimeError(error))
+        elif callable(success):
+            success(result)
 
     def _selected_tab_id(self) -> str:
         value = self.tab_select.currentData()
@@ -259,16 +332,17 @@ class BrowserLabPage(QWidget):
         self.active_page.setText(detail)
 
     def refresh_tabs(self) -> None:
-        result = _request_json(APP_URL + "/api/browser/tabs", timeout=2.5)
-        if result is None:
-            self.tab_select.blockSignals(True)
-            self.tab_select.clear()
-            self.tab_select.blockSignals(False)
-            self.status.setText("Backend offline or not responding. Start VibeSec first.")
-            self.active_page.setText("The built-in browser connects to VibeSec’s isolated Playwright session. Your normal Chrome is not involved.")
-            return
+        self._request_async(
+            "tabs", "GET", "/api/browser/tabs", timeout=2.5,
+            success=self._apply_tabs, failure=self._tabs_unavailable,
+        )
 
-        tabs = result.get("tabs", [])
+    def _tabs_unavailable(self, error: Exception) -> None:
+        # Keep the last known tabs on temporary timeouts instead of clearing them.
+        self.status.setText(f"Browser status temporarily unavailable · {error}")
+
+    def _apply_tabs(self, result: dict) -> None:
+        tabs = result.get("tabs", []) if isinstance(result, dict) else []
         if not isinstance(tabs, list):
             tabs = []
         active_id = str(result.get("active_tab_id") or "")
@@ -285,7 +359,10 @@ class BrowserLabPage(QWidget):
             if tab_id == active_id:
                 self.tab_select.setCurrentIndex(self.tab_select.count() - 1)
         self.tab_select.blockSignals(False)
-        active = next((tab for tab in tabs if isinstance(tab, dict) and str(tab.get("id")) == active_id), None)
+        active = next(
+            (tab for tab in tabs if isinstance(tab, dict) and str(tab.get("id")) == active_id),
+            None,
+        )
         if active:
             title = str(active.get("title") or "(New tab)")
             url = str(active.get("url") or "about:blank")
@@ -298,10 +375,12 @@ class BrowserLabPage(QWidget):
             self.status.setText("Built-in browser ready · No tabs open")
         self.close_tab_button.setEnabled(bool(active))
         self.navigate_button.setEnabled(bool(active))
-        for button in (self.back_button, self.forward_button, self.reload_button,
-                       self.stop_loading_button, self.inspect_button, self.screenshot_button,
-                       self.security_button, self.events_button, self.click_selector_button,
-                       self.fill_selector_button, self.pointer_button):
+        for button in (
+            self.back_button, self.forward_button, self.reload_button,
+            self.stop_loading_button, self.inspect_button, self.screenshot_button,
+            self.security_button, self.events_button, self.click_selector_button,
+            self.fill_selector_button, self.pointer_button,
+        ):
             button.setEnabled(bool(active))
 
     def control_browser(self, action: str) -> None:
@@ -309,58 +388,78 @@ class BrowserLabPage(QWidget):
         if not tab_id:
             self.status.setText("Launch the built-in browser or select one of its tabs first.")
             return
-        try:
-            result = self._post("/api/browser/control", {"action": action, "tab_id": tab_id}, timeout=25.0)
-            self.results.setPlainText(f"{action.capitalize()} completed.\n\nTitle: {result.get('title', '')}\nURL: {result.get('url', '')}\nHTTP status: {result.get('http_status', 'n/a')}")
-            self.status.setText(f"Browser control: {action}.")
+
+        def completed(result):
+            self.results.setPlainText(
+                f"{action.capitalize()} request sent.\n\n"
+                f"Title: {result.get('title', '')}\n"
+                f"URL: {result.get('url', '')}\n"
+                f"HTTP status: {result.get('http_status', 'n/a')}"
+            )
+            self.status.setText(f"Browser control sent: {action}.")
             self.refresh_tabs()
-        except Exception as exc:
-            self._show_error(f"Browser {action}", exc)
+
+        self.status.setText(f"Sending browser control: {action}…")
+        self._request_async(
+            "control", "POST", "/api/browser/control",
+            {"action": action, "tab_id": tab_id}, timeout=18.0,
+            success=completed,
+            failure=lambda error: self._show_error(f"Browser {action}", error),
+        )
 
     def inspect_active_page(self) -> None:
-        try:
-            result = _request_json(APP_URL + "/api/browser/inspect", timeout=15.0)
-            if result is None:
-                raise RuntimeError("Could not read page inspection. Check that VibeSec is running and the active page is in Scope Manager.")
-            self.results.setPlainText(json.dumps(result, indent=2, ensure_ascii=False))
-            self.status.setText("Page inspection completed.")
-        except Exception as exc:
-            self._show_error("Inspect page", exc)
+        self.status.setText("Inspecting the active page…")
+        self._request_async(
+            "inspect", "GET", "/api/browser/inspect", timeout=12.0,
+            success=lambda result: (
+                self.results.setPlainText(json.dumps(result, indent=2, ensure_ascii=False)),
+                self.status.setText("Page inspection completed."),
+            ),
+            failure=lambda error: self._show_error("Inspect page", error),
+        )
 
     def capture_screenshot(self) -> None:
-        try:
-            result = self._post("/api/browser/screenshot", timeout=30.0)
+        def completed(result):
             screenshot_path = str(result.get("path") or "")
-            self.results.setPlainText(f"Screenshot saved to local evidence:\n{screenshot_path}\n\nPage: {result.get('url', '')}")
-            self.status.setText("Screenshot saved to the VibeSec evidence folder.")
+            self.results.setPlainText(
+                f"Viewport screenshot saved to local evidence:\n{screenshot_path}\n\nPage: {result.get('url', '')}"
+            )
+            self.status.setText("Viewport screenshot saved to the VibeSec evidence folder.")
             if screenshot_path and QMessageBox.question(
                 self, "Open Screenshot", "Screenshot captured. Open the image now?",
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.Yes,
             ) == QMessageBox.StandardButton.Yes:
                 QDesktopServices.openUrl(QUrl.fromLocalFile(screenshot_path))
-        except Exception as exc:
-            self._show_error("Capture screenshot", exc)
+
+        self.status.setText("Capturing browser viewport…")
+        self._request_async(
+            "screenshot", "POST", "/api/browser/screenshot", timeout=14.0,
+            success=completed,
+            failure=lambda error: self._show_error("Capture screenshot", error),
+        )
 
     def review_security(self) -> None:
-        try:
-            result = _request_json(APP_URL + "/api/browser/security", timeout=15.0)
-            if result is None:
-                raise RuntimeError("Could not read security review. Confirm that an authorized page is active.")
-            self.results.setPlainText(json.dumps(result, indent=2, ensure_ascii=False))
-            self.status.setText("Passive security-header review complete. Verify findings manually.")
-        except Exception as exc:
-            self._show_error("Security review", exc)
+        self.status.setText("Reviewing observed response headers…")
+        self._request_async(
+            "security", "GET", "/api/browser/security", timeout=8.0,
+            success=lambda result: (
+                self.results.setPlainText(json.dumps(result, indent=2, ensure_ascii=False)),
+                self.status.setText("Passive security-header review complete. Verify findings manually."),
+            ),
+            failure=lambda error: self._show_error("Security review", error),
+        )
 
     def refresh_browser_events(self) -> None:
-        try:
-            result = _request_json(APP_URL + "/api/browser/events?limit=30", timeout=8.0)
-            if result is None:
-                raise RuntimeError("Could not load Browser Lab activity.")
-            self.results.setPlainText(json.dumps(result.get("events", []), indent=2, ensure_ascii=False))
-            self.status.setText("Browser activity refreshed.")
-        except Exception as exc:
-            self._show_error("Activity events", exc)
+        self.status.setText("Loading recent browser activity…")
+        self._request_async(
+            "events", "GET", "/api/browser/events?limit=30", timeout=6.0,
+            success=lambda result: (
+                self.results.setPlainText(json.dumps(result.get("events", []), indent=2, ensure_ascii=False)),
+                self.status.setText("Browser activity refreshed."),
+            ),
+            failure=lambda error: self._show_error("Activity events", error),
+        )
 
     def run_page_action(self, action: str) -> None:
         selector = self.selector_input.text().strip()
@@ -374,22 +473,26 @@ class BrowserLabPage(QWidget):
         description = f"Action: {action}\nSelector: {selector}"
         if action == "fill":
             description += f"\nValue: {value}"
-        if not QMessageBox.question(
+        if QMessageBox.question(
             self, "Confirm Page Action",
             "Perform this exact action on the active in-scope page?\n\n" + description,
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
-        ) == QMessageBox.StandardButton.Yes:
+        ) != QMessageBox.StandardButton.Yes:
             return
-        try:
-            result = self._post("/api/browser/action", {
-                "action": action, "selector": selector, "value": value if action == "fill" else "", "approved": True,
-            }, timeout=15.0)
+
+        def completed(result):
             self.results.setPlainText(json.dumps(result, indent=2, ensure_ascii=False))
             self.status.setText(f"Page action '{action}' completed.")
             self.refresh_tabs()
-        except Exception as exc:
-            self._show_error(f"Page {action}", exc)
+
+        self.status.setText(f"Running approved page action: {action}…")
+        self._request_async(
+            "page-action", "POST", "/api/browser/action",
+            {"action": action, "selector": selector, "value": value if action == "fill" else "", "approved": True},
+            timeout=12.0, success=completed,
+            failure=lambda error: self._show_error(f"Page {action}", error),
+        )
 
     def run_mouse_control(self) -> None:
         action = self.pointer_action.currentText()
@@ -425,40 +528,50 @@ class BrowserLabPage(QWidget):
             description += f"\nViewport coordinates: X={x}, Y={y}"
         if value:
             description += f"\nInput: {value}"
-        if not QMessageBox.question(
+        if QMessageBox.question(
             self, "Confirm Browser Pointer / Keyboard Action",
             "Perform this exact action inside the active in-scope VibeSec browser tab?\n\n"
             + description
             + "\n\nThis does not control your operating-system mouse or normal Chrome. A click or Enter can submit a page form.",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
-        ) == QMessageBox.StandardButton.Yes:
+        ) != QMessageBox.StandardButton.Yes:
             return
-        try:
-            result = self._post("/api/browser/mouse", {
-                "action": action, "x": x, "y": y, "value": value, "approved": True,
-            }, timeout=20.0)
+
+        def completed(result):
             self.results.setPlainText(json.dumps(result, indent=2, ensure_ascii=False))
             self.status.setText(f"Approved in-browser {action} action completed.")
             self.refresh_tabs()
-        except Exception as exc:
-            self._show_error("Browser pointer / keyboard action", exc)
+
+        self.status.setText(f"Running approved browser {action} action…")
+        self._request_async(
+            "pointer-action", "POST", "/api/browser/mouse",
+            {"action": action, "x": x, "y": y, "value": value, "approved": True},
+            timeout=16.0, success=completed,
+            failure=lambda error: self._show_error("Browser pointer / keyboard action", error),
+        )
 
     def launch_browser(self) -> None:
-        try:
-            result = self._post("/api/browser/launch", timeout=30.0)
-            self.status.setText("VibeSec built-in browser launched in its own window.")
-            self.refresh_tabs()
-        except Exception as exc:
-            self._show_error("Launch Built-in Browser", exc)
+        self.status.setText("Launching isolated Chromium…")
+        self._request_async(
+            "launch", "POST", "/api/browser/launch", timeout=22.0,
+            success=lambda _result: (
+                self.status.setText("VibeSec built-in browser launched in its own window."),
+                self.refresh_tabs(),
+            ),
+            failure=lambda error: self._show_error("Launch Built-in Browser", error),
+        )
 
     def new_tab(self) -> None:
-        try:
-            self._post("/api/browser/tabs/new", timeout=30.0)
-            self.status.setText("New isolated-browser tab created.")
-            self.refresh_tabs()
-        except Exception as exc:
-            self._show_error("New Tab", exc)
+        self.status.setText("Creating an isolated browser tab…")
+        self._request_async(
+            "new-tab", "POST", "/api/browser/tabs/new", timeout=18.0,
+            success=lambda _result: (
+                self.status.setText("New isolated-browser tab created."),
+                self.refresh_tabs(),
+            ),
+            failure=lambda error: self._show_error("New Tab", error),
+        )
 
     def switch_selected_tab(self, index: int) -> None:
         if index < 0:
@@ -466,12 +579,16 @@ class BrowserLabPage(QWidget):
         tab_id = self._selected_tab_id()
         if not tab_id:
             return
-        try:
-            self._post("/api/browser/tabs/activate", {"tab_id": tab_id})
-            self.status.setText("Switched active Browser Lab tab.")
-            self.refresh_tabs()
-        except Exception as exc:
-            self._show_error("Switch tab", exc)
+        self.status.setText("Switching browser tab…")
+        self._request_async(
+            "switch-tab", "POST", "/api/browser/tabs/activate",
+            {"tab_id": tab_id}, timeout=8.0,
+            success=lambda _result: (
+                self.status.setText("Switched active Browser Lab tab."),
+                self.refresh_tabs(),
+            ),
+            failure=lambda error: self._show_error("Switch tab", error),
+        )
 
     def close_selected_tab(self) -> None:
         tab_id = self._selected_tab_id()
@@ -485,12 +602,16 @@ class BrowserLabPage(QWidget):
         )
         if answer != QMessageBox.StandardButton.Yes:
             return
-        try:
-            self._post("/api/browser/tabs/close", {"tab_id": tab_id})
-            self.status.setText("Browser tab closed.")
-            self.refresh_tabs()
-        except Exception as exc:
-            self._show_error("Close tab", exc)
+        self.status.setText("Closing browser tab…")
+        self._request_async(
+            "close-tab", "POST", "/api/browser/tabs/close",
+            {"tab_id": tab_id}, timeout=10.0,
+            success=lambda _result: (
+                self.status.setText("Browser tab closed."),
+                self.refresh_tabs(),
+            ),
+            failure=lambda error: self._show_error("Close tab", error),
+        )
 
     def navigate_active_tab(self) -> None:
         url = self.url_input.text().strip()
@@ -509,12 +630,16 @@ class BrowserLabPage(QWidget):
         )
         if answer != QMessageBox.StandardButton.Yes:
             return
-        try:
-            self._post("/api/browser/navigate", {"url": url, "tab_id": tab_id, "approved": True}, timeout=35.0)
-            self.status.setText("Navigation completed.")
-            self.refresh_tabs()
-        except Exception as exc:
-            self._show_error("Navigate", exc)
+        self.status.setText("Starting navigation… the page can continue loading after the document opens.")
+        self._request_async(
+            "navigate", "POST", "/api/browser/navigate",
+            {"url": url, "tab_id": tab_id, "approved": True}, timeout=18.0,
+            success=lambda _result: (
+                self.status.setText("Main document opened. Remaining page content may still be loading."),
+                self.refresh_tabs(),
+            ),
+            failure=lambda error: self._show_error("Navigate", error),
+        )
 
     def stop_browser(self) -> None:
         answer = QMessageBox.question(
@@ -525,12 +650,25 @@ class BrowserLabPage(QWidget):
         )
         if answer != QMessageBox.StandardButton.Yes:
             return
-        try:
-            self._post("/api/browser/stop", timeout=20.0)
-            self.refresh_tabs()
-            self.status.setText("VibeSec built-in browser stopped. Your regular Chrome was not affected.")
-        except Exception as exc:
-            self._show_error("Stop Built-in Browser", exc)
+        self.status.setText("Stopping the isolated browser session…")
+        self._request_async(
+            "stop-browser", "POST", "/api/browser/stop", timeout=14.0,
+            success=lambda _result: (
+                self.status.setText("VibeSec built-in browser stopped. Your regular Chrome was not affected."),
+                self.refresh_tabs(),
+            ),
+            failure=lambda error: self._show_error("Stop Built-in Browser", error),
+        )
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self._refresh_timer.start()
+        self.refresh_tabs()
+
+    def hideEvent(self, event) -> None:
+        self._refresh_timer.stop()
+        super().hideEvent(event)
+
 
 
 class BackendSupervisor(QObject):
@@ -919,6 +1057,7 @@ class MainWindow(QMainWindow):
         self.setMinimumSize(1050, 680)
         self.supervisor = BackendSupervisor(self)
         self.ai_supervisor = AIServiceSupervisor(self)
+        self._health_worker: DesktopHealthWorker | None = None
         self.supervisor.output.connect(self.append_log)
         self.supervisor.state_changed.connect(self.on_backend_state)
         self.ai_supervisor.output.connect(self.append_log)
@@ -1417,7 +1556,23 @@ class MainWindow(QMainWindow):
         return _request_json(url)
 
     def refresh_health(self) -> None:
-        health = self._get_json(HEALTH_URL)
+        """Refresh service state in the background so browser work cannot freeze the shell."""
+        if self._health_worker is not None and self._health_worker.isRunning():
+            return
+        worker = DesktopHealthWorker(self)
+        self._health_worker = worker
+        worker.completed.connect(self._apply_health_snapshot)
+        worker.finished.connect(lambda worker=worker: self._release_health_worker(worker))
+        worker.start()
+
+    def _release_health_worker(self, worker: DesktopHealthWorker) -> None:
+        if self._health_worker is worker:
+            self._health_worker = None
+
+    def _apply_health_snapshot(self, snapshot: dict) -> None:
+        health = snapshot.get("health")
+        ai = snapshot.get("ai")
+        chrome = snapshot.get("chrome")
         if health and health.get("status") == "ok":
             self.backend_card.update_value("Running", f"v{health.get('version', '3.3')} · 127.0.0.1:8890")
             built_in = health.get("browser") or {}
@@ -1426,7 +1581,6 @@ class MainWindow(QMainWindow):
                 self.browser_card.update_value("Running", f"VibeSec Built-in Browser · {tab_count} tab(s) · separate Chromium session")
             else:
                 self.browser_card.update_value("Available", "VibeSec's separate browser is stopped and ready to launch. Your real Chrome is independent.")
-            chrome = self._get_json(APP_URL + "/api/extension/context")
             attached = chrome.get("page") if isinstance(chrome, dict) else None
             if isinstance(attached, dict):
                 title = str(attached.get("title") or "Chrome tab")[:80]
@@ -1447,7 +1601,6 @@ class MainWindow(QMainWindow):
             self.browser_card.update_value("Offline", "Start VibeSec to make the separate built-in browser available.")
             self.chrome_card.update_value("Not checked", "Your actual Chrome is independent; the extension attaches through the local VibeSec service.")
 
-        ai = self._get_json(V32_HEALTH_URL)
         if ai and str(ai.get("version", "")).startswith("3.2"):
             configured = [name for name, is_configured in (ai.get("api_keys") or {}).items() if is_configured]
             detail = "Original v3.2 server · 127.0.0.1:8888"
@@ -1471,7 +1624,7 @@ class MainWindow(QMainWindow):
             if page is not None:
                 page.set_bridge_status("Failed", self.ai_supervisor.last_error)
         else:
-            self.ai_card.update_value("Not connected", "Press Start VibeSec or Start v3.2 AI Bridge in AI Studio.")
+            self.ai_card.update_value("Not connected", "Press Start VibeSec or Start v3.2 AI Bridge.")
             page = self.workspace_pages.get("Chat")
             if page is not None:
                 page.set_bridge_status("Not connected", "Press Start v3.2 AI Bridge to launch your original v3.2 service.")

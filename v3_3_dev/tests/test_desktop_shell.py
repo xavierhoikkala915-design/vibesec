@@ -219,5 +219,33 @@ class DesktopShellStaticTests(unittest.TestCase):
         self.assertIn("self.log.setVisible(False)", source)
         self.assertIn("VibeSec AI Studio 4.3 · NOVA", source)
 
+    def test_browser_lab_requests_run_off_the_gui_thread_and_poll_only_when_visible(self):
+        source = DESKTOP_APP.read_text(encoding="utf-8")
+        page_start = source.index("class BrowserLabPage(QWidget):")
+        page_end = source.index("class BackendSupervisor", page_start)
+        browser_page = source[page_start:page_end]
+        self.assertIn("class BrowserApiWorker(QThread):", source)
+        self.assertIn("def _request_async(", browser_page)
+        self.assertIn("self._pending_browser_requests", browser_page)
+        self.assertNotIn("_request_json(", browser_page)
+        self.assertNotIn("_post_json(", browser_page)
+        self.assertIn("def showEvent(self, event)", browser_page)
+        self.assertIn("self._refresh_timer.start()", browser_page)
+        self.assertIn("def hideEvent(self, event)", browser_page)
+        self.assertIn("self._refresh_timer.stop()", browser_page)
+        self.assertIn("setInterval(6000)", browser_page)
+
+    def test_desktop_health_polling_is_off_the_gui_thread(self):
+        source = DESKTOP_APP.read_text(encoding="utf-8")
+        self.assertIn("class DesktopHealthWorker(QThread):", source)
+        self.assertIn("def _apply_health_snapshot(self, snapshot: dict)", source)
+        start = source.index("    def refresh_health(self) -> None:")
+        end = source.index("    def _release_health_worker", start)
+        self.assertNotIn("_request_json(", source[start:end])
+
+    def test_server_health_uses_cached_browser_snapshot(self):
+        source = SERVER.read_text(encoding="utf-8")
+        self.assertIn('"browser": BROWSER.snapshot()', source)
+
 if __name__ == "__main__":
     unittest.main()
