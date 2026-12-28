@@ -390,6 +390,210 @@ function switchWorkspaceTab(name) {
   try { localStorage.setItem("vibesec4.workspace", name); } catch (_) {}
   if (name === "workbench") { refreshScope().catch(()=>{}); refreshBrowserTabs().catch(()=>{}); }
 }
+
+function v42SelectedEngagement() { return document.getElementById("v42EngagementSelect").value; }
+function v42Output(value) {
+  document.getElementById("v42EngagementOutput").textContent =
+    typeof value === "string" ? value : JSON.stringify(value, null, 2);
+}
+async function refreshV42Engagements() {
+  try {
+    const data = await api("/api/v42/engagements");
+    const select = document.getElementById("v42EngagementSelect");
+    const selected = select.value;
+    select.replaceChildren(new Option("Choose an engagement", ""));
+    for (const row of (data.engagements || [])) {
+      select.add(new Option(row.name + (row.client ? " · " + row.client : ""), row.id));
+    }
+    if (selected) select.value = selected;
+    if (!select.value && select.options.length > 1) select.selectedIndex = 1;
+    status("v42EngagementStatus", "Connected · " + (data.engagements || []).length + " engagement(s)");
+    await refreshV42EngagementData();
+  } catch (error) {
+    status("v42EngagementStatus", "Unavailable");
+    v42Output("Engagement service error: " + error.message);
+  }
+}
+async function createV42Engagement() {
+  const name = document.getElementById("v42NewName").value.trim();
+  const client = document.getElementById("v42NewClient").value.trim();
+  if (!name) return alert("Enter an engagement name.");
+  if (!confirm("Create this local VibeSec 4.2 engagement?")) return;
+  try {
+    await api("/api/v42/engagements/create", {name,client});
+    document.getElementById("v42NewName").value = "";
+    document.getElementById("v42NewClient").value = "";
+    await refreshV42Engagements();
+  } catch (error) { alert("Could not create engagement: " + error.message); }
+}
+async function refreshV42EngagementData() {
+  const id = v42SelectedEngagement();
+  if (!id) { v42Output("Create or select an engagement to begin."); return; }
+  try {
+    const q = encodeURIComponent(id);
+    const [assets,findings,scans,notes] = await Promise.all([
+      api("/api/v42/assets?engagement_id=" + q),
+      api("/api/v42/findings?engagement_id=" + q),
+      api("/api/v42/scans?engagement_id=" + q),
+      api("/api/v42/notes?engagement_id=" + q)
+    ]);
+    v42Output({assets:assets.assets,findings:findings.findings,scans:scans.scans,notes:notes.notes});
+  } catch (error) { v42Output("Could not load engagement: " + error.message); }
+}
+async function addV42Asset() {
+  const engagement_id = v42SelectedEngagement();
+  const address = document.getElementById("v42AssetAddress").value.trim();
+  const asset_type = document.getElementById("v42AssetType").value;
+  const label = document.getElementById("v42AssetLabel").value.trim();
+  if (!engagement_id) return alert("Select an engagement first.");
+  if (!address && asset_type !== "non_device") return alert("Enter an asset address.");
+  try {
+    await api("/api/v42/assets/add",{engagement_id,address,asset_type,label});
+    document.getElementById("v42AssetAddress").value = "";
+    document.getElementById("v42AssetLabel").value = "";
+    await refreshV42EngagementData();
+  } catch (error) { alert("Could not add asset: " + error.message); }
+}
+async function importV42Scan() {
+  const engagement_id = v42SelectedEngagement();
+  const file = document.getElementById("v42ScanFile").files[0];
+  if (!engagement_id || !file) return alert("Select an engagement and scan file.");
+  if (file.size > 800000) return alert("Current Web Studio scan import limit is 800 KB.");
+  const ext = file.name.split(".").pop().toLowerCase();
+  const format = ext === "xml" ? "nmap_xml" : (ext === "json" ? "json" : (ext === "csv" ? "csv" : ""));
+  if (!format) return alert("Use Nmap XML, normalized JSON, or CSV.");
+  if (!confirm("Import scan data as assets into this engagement?")) return;
+  try {
+    const content = await file.text();
+    const result = await api("/api/v42/scans/import",{engagement_id,format,content});
+    alert("Imported " + result.imported_assets + " asset(s).");
+    await refreshV42EngagementData();
+  } catch (error) { alert("Scan import failed: " + error.message); }
+}
+async function runV42Profile() {
+  const engagement_id = v42SelectedEngagement();
+  const target = document.getElementById("v42CommandTarget").value.trim();
+  const profile = document.getElementById("v42CommandProfile").value;
+  const approval = document.getElementById("v42CommandApproval").value;
+  const authorization_confirmed = document.getElementById("v42Authorization").checked;
+  if (!engagement_id || !target) return alert("Select an engagement and enter the target.");
+  if (!authorization_confirmed) return alert("Confirm ownership or written authorization first.");
+  if (!confirm("Run this reviewed VibeSec profile?\n\n" + profile + "\n" + target + "\n\nVibeSec checks exact origin scope again.")) return;
+  try {
+    const result = await api("/api/v42/scans/run",{engagement_id,target,profile,approval,authorization_confirmed});
+    document.getElementById("v42Authorization").checked = false;
+    v42Output(result);
+    await refreshV42EngagementData();
+  } catch (error) { alert("Command blocked or failed: " + error.message); }
+}
+async function saveV42Finding() {
+  const engagement_id = v42SelectedEngagement();
+  const title = document.getElementById("v42FindingTitle").value.trim();
+  if (!engagement_id || !title) return alert("Select an engagement and enter a finding title.");
+  const finding = {
+    engagement_id,title,
+    severity:document.getElementById("v42FindingSeverity").value,
+    confidence:"needs verification",
+    status:"incomplete",
+    description:"Researcher-entered finding. Add evidence and verify impact before reporting.",
+    source:"VibeSec 4.2 Web Studio"
+  };
+  if (!confirm("Save this finding as incomplete and needing verification?")) return;
+  try {
+    await api("/api/v42/findings/add",{finding});
+    document.getElementById("v42FindingTitle").value = "";
+    await refreshV42EngagementData();
+  } catch (error) { alert("Could not save finding: " + error.message); }
+}
+async function searchV42Findings() {
+  const engagement_id = v42SelectedEngagement();
+  if (!engagement_id) return alert("Select an engagement first.");
+  const q = encodeURIComponent(engagement_id);
+  const search = encodeURIComponent(document.getElementById("v42FindingSearch").value.trim());
+  try {
+    const result = await api("/api/v42/findings?engagement_id=" + q + "&query=" + search);
+    v42Output({matching_findings:result.findings});
+  } catch (error) { alert("Search failed: " + error.message); }
+}
+async function lookupV42Nvd() {
+  const value = document.getElementById("v42NvdQuery").value.trim();
+  if (!value) return;
+  if (!confirm("Send this query to the NIST National Vulnerability Database?")) return;
+  try {
+    const result = value.toUpperCase().startsWith("CVE-")
+      ? await api("/api/v42/nvd/lookup",{cve_id:value})
+      : await api("/api/v42/nvd/search",{keyword:value,limit:10});
+    v42Output(result);
+  } catch (error) { alert("NVD lookup failed: " + error.message); }
+}
+async function saveV42Note() {
+  const engagement_id = v42SelectedEngagement();
+  const title = document.getElementById("v42NoteTitle").value.trim();
+  const body = document.getElementById("v42NoteBody").value;
+  if (!engagement_id || !title || !body.trim()) return alert("Select an engagement and enter a note title and body.");
+  try {
+    await api("/api/v42/notes/add",{engagement_id,title,body});
+    document.getElementById("v42NoteTitle").value = "";
+    document.getElementById("v42NoteBody").value = "";
+    await refreshV42EngagementData();
+  } catch (error) { alert("Could not save note: " + error.message); }
+}
+function v42DownloadBlob(filename, blob) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url; link.download = filename;
+  document.body.appendChild(link); link.click(); link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+async function exportV42Project() {
+  const engagement_id = v42SelectedEngagement();
+  const passphrase = document.getElementById("v42BundlePassphrase").value;
+  if (!engagement_id || passphrase.length < 12) return alert("Select an engagement and use a passphrase of at least 12 characters.");
+  if (!confirm("Encrypt and download this engagement? Secret-keyed fields are omitted.")) return;
+  try {
+    const result = await api("/api/v42/project/export",{engagement_id,passphrase});
+    const binary = atob(result.bundle_b64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i=0;i<binary.length;i++) bytes[i] = binary.charCodeAt(i);
+    v42DownloadBlob(result.filename,new Blob([bytes],{type:"application/octet-stream"}));
+  } catch (error) { alert("Encrypted export failed: " + error.message); }
+}
+async function importV42Project() {
+  const file = document.getElementById("v42BundleFile").files[0];
+  const passphrase = document.getElementById("v42BundlePassphrase").value;
+  if (!file || passphrase.length < 12) return alert("Choose a .v42 file and enter its passphrase.");
+  if (file.size > 10*1024*1024+4096) return alert("Encrypted project exceeds the size limit.");
+  if (!confirm("Decrypt and import this project as a new engagement? Existing engagements are not overwritten.")) return;
+  try {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    let binary = "";
+    for (let i=0;i<bytes.length;i+=32768) binary += String.fromCharCode(...bytes.subarray(i,i+32768));
+    const result = await api("/api/v42/project/import",{bundle_b64:btoa(binary),passphrase});
+    alert("Imported " + result.assets_imported + " assets, " + result.findings_imported + " findings, and " + result.notes_imported + " notes.");
+    await refreshV42Engagements();
+  } catch (error) { alert("Encrypted import failed: " + error.message); }
+}
+async function exportV42Report() {
+  const engagement_id = v42SelectedEngagement();
+  const format = document.getElementById("v42ReportFormat").value;
+  if (!engagement_id) return alert("Select an engagement first.");
+  if (!confirm("Build a local " + format.toUpperCase() + " report for this engagement?")) return;
+  try {
+    const report = await api("/api/v42/report/export",{engagement_id,format});
+    const name = report.path.substring(report.path.lastIndexOf("/") + 1);
+    const response = await fetch("/api/v42/report/download?name=" + encodeURIComponent(name),{headers:{"X-VibeSec-Token":VIBESEC_TOKEN}});
+    if (!response.ok) throw new Error("Report download failed: HTTP " + response.status);
+    v42DownloadBlob(name,await response.blob());
+    status("v42EngagementStatus","Report downloaded · " + report.count + " finding(s)");
+  } catch (error) { alert("Report build failed: " + error.message); }
+}
+async function loadV42ToolInventory() {
+  try {
+    const result = await api("/api/v42/tool-inventory");
+    v42Output({tool_inventory:result.tools});
+  } catch (error) { alert("Tool inventory unavailable: " + error.message); }
+}
+
 function appendChatTabBubble(role,text,provider) {
   const feed=document.getElementById("chatTabFeed");
   const bubble=document.createElement("div");

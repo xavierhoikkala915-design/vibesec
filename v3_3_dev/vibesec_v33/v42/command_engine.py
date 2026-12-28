@@ -150,7 +150,8 @@ class ApprovalStore:
     """Persist exact safe-profile approvals, never arbitrary shell commands."""
 
     def __init__(self, path: Path | None = None):
-        self.path = path or (Path.home() / ".config" / "vibesec-v33" / "v42-approvals.json")
+        config_home = Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config"))).expanduser()
+        self.path = path or (config_home / "vibesec-v33" / "v42-approvals.json")
         self._lock = threading.RLock()
         self._always_allowed: set[str] = set()
         self._load()

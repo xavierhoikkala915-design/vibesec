@@ -100,7 +100,7 @@ class LocalServer(ThreadingHTTPServer):
 
 
 class V33Handler(BaseHTTPRequestHandler):
-    server_version = "VibeSecV33Preview/3.3-dev"
+    server_version = "VibeSecAIStudio/4.2-dev"
 
     def _client_is_loopback(self) -> bool:
         try:
@@ -283,6 +283,27 @@ class V33Handler(BaseHTTPRequestHandler):
                 return self._json({"notes": ENGAGEMENTS.list_notes(engagement_id)})
             if path == "/api/v42/tool-inventory":
                 return self._json({"tools": COMMAND_EXECUTOR.inventory()})
+            if path == "/api/v42/report/download":
+                name = parse_qs(parsed.query).get("name", [""])[0]
+                if not name or Path(name).name != name or Path(name).suffix.lower() not in {".pdf", ".html", ".md", ".csv", ".json"}:
+                    return self._error("Invalid report filename.", 400)
+                root = EVIDENCE_DIR.resolve()
+                report_path = (root / name).resolve()
+                if report_path.parent != root or not report_path.is_file():
+                    return self._error("Report file was not found.", 404)
+                if report_path.stat().st_size > 25 * 1024 * 1024:
+                    return self._error("Report file exceeds the download limit.", 413)
+                content_types = {
+                    ".pdf": "application/pdf",
+                    ".html": "text/html; charset=utf-8",
+                    ".md": "text/markdown; charset=utf-8",
+                    ".csv": "text/csv; charset=utf-8",
+                    ".json": "application/json; charset=utf-8",
+                }
+                raw = report_path.read_bytes()
+                self._headers(200, content_types[report_path.suffix.lower()], len(raw))
+                self.wfile.write(raw)
+                return
             if path == "/api/projects":
                 return self._json({"projects": STORE.projects()})
             if path == "/api/findings":
