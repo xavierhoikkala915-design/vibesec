@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Callable
 
 from PySide6.QtCore import QThread, QTimer, Signal, Slot, QUrl
-from PySide6.QtGui import QDesktopServices
+from PySide6.QtGui import QDesktopServices, QTextCursor
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QFileDialog, QFormLayout, QFrame,
     QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QPlainTextEdit,
@@ -81,6 +81,62 @@ class ApiWorker(QThread):
     def run(self) -> None:
         try:
             self.succeeded.emit(_api_call(self.method, self.path, self.payload, self.timeout))
+        except Exception as exc:
+            self.failed.emit(str(exc))
+
+
+class AIStreamWorker(QThread):
+    """Read authenticated localhost AI NDJSON and emit each generated text chunk."""
+    meta = Signal(str)
+    chunk = Signal(str)
+    completed = Signal(str, str)
+    failed = Signal(str)
+
+    def __init__(self, payload: dict, timeout: float = 70.0):
+        super().__init__()
+        self.payload = payload
+        self.timeout = timeout
+
+    def run(self) -> None:
+        try:
+            token = _token()
+            if len(token) < 32:
+                raise RuntimeError("VibeSec local pairing token is missing.")
+            request = urllib.request.Request(
+                APP_URL + "/api/assistant/stream",
+                data=json.dumps(self.payload).encode("utf-8"),
+                headers={"Accept": "application/x-ndjson", "Content-Type": "application/json",
+                         "X-VibeSec-Token": token},
+                method="POST",
+            )
+            reply_parts = []
+            provider = "VibeSec AI"
+            with urllib.request.urlopen(request, timeout=self.timeout) as response:
+                for raw_line in response:
+                    line = raw_line.decode("utf-8", errors="replace").strip()
+                    if not line:
+                        continue
+                    event = json.loads(line)
+                    kind = event.get("type")
+                    if kind == "meta":
+                        provider = str(event.get("provider") or provider)
+                        self.meta.emit(provider)
+                    elif kind == "delta":
+                        value = str(event.get("text") or "")
+                        if value:
+                            reply_parts.append(value)
+                            self.chunk.emit(value)
+                    elif kind == "error":
+                        raise RuntimeError(str(event.get("error") or "AI generation failed."))
+                    elif kind == "done":
+                        provider = str(event.get("provider") or provider)
+                        final = str(event.get("reply") or "".join(reply_parts))
+                        self.completed.emit(final, provider)
+                        return
+            raise RuntimeError("AI stream ended before a completion event arrived.")
+        except urllib.error.HTTPError as exc:
+            detail = exc.read(2000).decode("utf-8", errors="replace")
+            self.failed.emit(f"VibeSec API returned HTTP {exc.code}: {detail}")
         except Exception as exc:
             self.failed.emit(str(exc))
 
@@ -310,32 +366,71 @@ class AIStudioPage(WorkspacePage):
         if not prompt:
             self.status.setText("Enter a message first.")
             return
+        if getattr(self, "_stream_worker", None) is not None and self._stream_worker.isRunning():
+            self.status.setText("A response is already streaming.")
+            return
         mode = str(self.mode.currentData() or "pentest")
         provider = str(self.provider.currentData() or "auto")
         if provider == "council":
             mode = "council"
+        self._stream_prompt = prompt
+        self._stream_parts = []
         self.send_button.setEnabled(False)
-        self.status.setText("Waiting for the v3.2 AI bridge...")
-        self.api(
-            "POST", "/api/assistant",
-            {"prompt": prompt, "mode": mode, "provider": provider, "history": self.history[-10:], "context": ""},
-            success=lambda result: self._reply(result, prompt),
-            failure=self._error,
-            timeout=70.0,
-        )
+        self.status.setText("Connecting to AI…")
+        self.conversation.appendPlainText(f"You:\\n{prompt}\\n\\nVibeSec (connecting…):")
+        worker = AIStreamWorker({
+            "prompt": prompt, "mode": mode, "provider": provider,
+            "history": self.history[-10:], "context": ""
+        })
+        self._stream_worker = worker
+        worker.meta.connect(self._stream_meta)
+        worker.chunk.connect(self._stream_chunk)
+        worker.completed.connect(self._stream_complete)
+        worker.failed.connect(self._stream_failed)
+        worker.finished.connect(lambda worker=worker: self._stream_finished(worker))
+        worker.start()
 
-    def _reply(self, result: dict, prompt: str) -> None:
-        reply = str(result.get("reply") or "(No reply returned.)")
-        provider = str(result.get("provider") or "VibeSec AI")
-        self.history.extend([{"role": "user", "text": prompt}, {"role": "ai", "text": reply}])
+    def _stream_meta(self, provider: str) -> None:
+        self.status.setText(f"Generating with {provider}…")
+
+    def _stream_chunk(self, chunk: str) -> None:
+        self._stream_parts.append(chunk)
+        cursor = self.conversation.textCursor()
+        cursor.movePosition(QTextCursor.MoveOperation.End)
+        cursor.insertText(chunk)
+        self.conversation.setTextCursor(cursor)
+        self.conversation.ensureCursorVisible()
+
+    def _stream_complete(self, reply: str, provider: str) -> None:
+        self.history.extend([
+            {"role": "user", "text": self._stream_prompt},
+            {"role": "ai", "text": reply},
+        ])
         self.history = self.history[-12:]
-        current = self.conversation.toPlainText()
-        entry = f"You:\n{prompt}\n\nVibeSec ({provider}):\n{reply}\n\n" + ("—" * 48) + "\n\n"
-        self.conversation.setPlainText(current + entry)
-        self.conversation.verticalScrollBar().setValue(self.conversation.verticalScrollBar().maximum())
+        cursor = self.conversation.textCursor()
+        cursor.movePosition(QTextCursor.MoveOperation.End)
+        cursor.insertText("\\n\\n" + ("—" * 48) + "\\n\\n")
+        self.conversation.setTextCursor(cursor)
         self.prompt.clear()
         self.send_button.setEnabled(True)
-        self.status.setText(f"Response received from {provider}.")
+        self.status.setText(f"Response complete · {provider}.")
+
+    def _stream_failed(self, message: str) -> None:
+        if self._stream_parts:
+            cursor = self.conversation.textCursor()
+            cursor.movePosition(QTextCursor.MoveOperation.End)
+            cursor.insertText("\\n[Stream interrupted: " + message + "]\\n\\n")
+            self.conversation.setTextCursor(cursor)
+        self.send_button.setEnabled(True)
+        if "127.0.0.1:8888" in message or "Could not reach" in message:
+            self.status.setText("AI bridge is offline. Start the v3.2 AI Bridge, then retry. " + message)
+        else:
+            self.status.setText("AI request failed: " + message)
+
+    def _stream_finished(self, worker) -> None:
+        if self._stream_worker is worker:
+            self._stream_worker = None
+        worker.deleteLater()
 
     def new_chat(self) -> None:
         self.history.clear()
