@@ -134,7 +134,7 @@ class V33Handler(BaseHTTPRequestHandler):
         supplied = self.headers.get("X-VibeSec-Token", "")
         return bool(supplied) and hmac.compare_digest(supplied, LOCAL_TOKEN)
 
-    def _headers(self, status: int = 200, content_type: str = "application/json; charset=utf-8", length: int | None = None):
+    def _headers(self, status: int = 200, content_type: str = "application/json; charset=utf-8", length: int | None = None, extra_headers: dict[str, str] | None = None):
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("X-Content-Type-Options", "nosniff")
@@ -147,6 +147,8 @@ class V33Handler(BaseHTTPRequestHandler):
             self.send_header("Vary", "Origin")
         if length is not None:
             self.send_header("Content-Length", str(length))
+        for header_name, header_value in (extra_headers or {}).items():
+            self.send_header(header_name, header_value)
         self.end_headers()
 
     def _json(self, value: dict, status: int = 200):
@@ -299,6 +301,35 @@ class V33Handler(BaseHTTPRequestHandler):
                 if not engagement_id:
                     return self._error("engagement_id is required.")
                 return self._json({"notes": ENGAGEMENTS.list_notes(engagement_id)})
+            if path == "/api/v42/evidence":
+                query = parse_qs(parsed.query)
+                engagement_id = query.get("engagement_id", [""])[0]
+                if not engagement_id:
+                    return self._error("engagement_id is required.")
+                return self._json({"attachments": ENGAGEMENTS.list_evidence_attachments(
+                    engagement_id,
+                    asset_id=query.get("asset_id", [""])[0] or None,
+                    finding_id=query.get("finding_id", [""])[0] or None,
+                )})
+            if path == "/api/v42/evidence/download":
+                query = parse_qs(parsed.query)
+                engagement_id = query.get("engagement_id", [""])[0]
+                attachment_id = query.get("id", [""])[0]
+                if not engagement_id or not attachment_id:
+                    return self._error("engagement_id and attachment id are required.")
+                result = ENGAGEMENTS.read_evidence_attachment(engagement_id, attachment_id)
+                if result is None:
+                    return self._error("Evidence attachment was not found.", 404)
+                metadata, raw = result
+                filename = re.sub(r"[^A-Za-z0-9._-]", "_", metadata["filename"])[:160] or "evidence.bin"
+                self._headers(
+                    200,
+                    "application/octet-stream",
+                    len(raw),
+                    {"Content-Disposition": f'attachment; filename="{filename}"'},
+                )
+                self.wfile.write(raw)
+                return
             if path == "/api/v42/tool-inventory":
                 return self._json({"tools": COMMAND_EXECUTOR.inventory()})
             if path == "/api/v42/report/download":
@@ -359,7 +390,12 @@ class V33Handler(BaseHTTPRequestHandler):
             return self._error("Missing or invalid VibeSec local pairing token.", 403)
         path = urlparse(self.path).path
         try:
-            data = self._body(max_bytes=16 * 1024 * 1024 if path == "/api/v42/project/import" else MAX_BODY_BYTES)
+            body_limit = (
+                16 * 1024 * 1024 if path == "/api/v42/project/import"
+                else 8 * 1024 * 1024 if path == "/api/v42/evidence/add"
+                else MAX_BODY_BYTES
+            )
+            data = self._body(max_bytes=body_limit)
             if path == "/api/v42/engagements/create":
                 row = ENGAGEMENTS.create_engagement(
                     str(data.get("name", "")),
@@ -416,6 +452,32 @@ class V33Handler(BaseHTTPRequestHandler):
                     data.get("metadata") if isinstance(data.get("metadata"), dict) else {},
                 )
                 return self._json({"note": note})
+            if path == "/api/v42/evidence/add":
+                import base64
+                encoded = str(data.get("data_b64", ""))
+                if len(encoded) > 7 * 1024 * 1024:
+                    return self._error("Evidence attachment exceeds the upload limit.", 413)
+                try:
+                    raw = base64.b64decode(encoded, validate=True)
+                except (ValueError, TypeError) as exc:
+                    return self._error("Evidence data must be valid Base64.") 
+                attachment = ENGAGEMENTS.add_evidence_attachment(
+                    str(data.get("engagement_id", "")),
+                    str(data.get("filename", "")),
+                    raw,
+                    asset_id=str(data.get("asset_id", "")) or None,
+                    finding_id=str(data.get("finding_id", "")) or None,
+                    media_type=str(data.get("media_type", "")) or None,
+                    description=str(data.get("description", "")),
+                )
+                EVENTS("evidence", "Added an evidence attachment to a VibeSec 4.2 engagement.", filename=attachment["filename"])
+                return self._json({"attachment": attachment})
+            if path == "/api/v42/evidence/delete":
+                deleted = ENGAGEMENTS.delete_evidence_attachment(
+                    str(data.get("engagement_id", "")),
+                    str(data.get("attachment_id", "")),
+                )
+                return self._json({"deleted": deleted})
             if path == "/api/v42/scans/import":
                 imported = ENGAGEMENTS.import_external_scan(
                     str(data.get("engagement_id", "")),
