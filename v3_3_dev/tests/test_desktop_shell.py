@@ -247,5 +247,10 @@ class DesktopShellStaticTests(unittest.TestCase):
         source = SERVER.read_text(encoding="utf-8")
         self.assertIn('"browser": BROWSER.snapshot()', source)
 
+    def test_browser_lab_explains_exact_scope_resource_blocking(self):
+        source = DESKTOP_APP.read_text(encoding="utf-8")
+        self.assertIn("requests to other origins are blocked", source)
+        self.assertIn("external CDNs may look incomplete", source)
+
 if __name__ == "__main__":
     unittest.main()

@@ -86,3 +86,16 @@ class BrowserTabTests(unittest.TestCase):
         self.assertIn('wait_until="commit"', navigate)
         self.assertIn("timeout=15000", navigate)
 
+    def test_browser_recovery_detects_disconnected_chromium(self):
+        source = __import__("pathlib").Path(__file__).resolve().parents[1] / "vibesec_v33" / "browser.py"
+        text = source.read_text(encoding="utf-8")
+        ensure = text[text.index("    def _ensure(self) -> None:"):text.index("    def _register_page(")]
+        self.assertIn("existing_browser.is_connected()", ensure)
+        self.assertIn("self._close_browser()", ensure)
+
+    def test_chromium_launch_uses_shared_memory_fallback(self):
+        source = __import__("pathlib").Path(__file__).resolve().parents[1] / "vibesec_v33" / "browser.py"
+        text = source.read_text(encoding="utf-8")
+        self.assertIn('"--disable-dev-shm-usage"', text)
+        self.assertIn('viewport={"width": 1280, "height": 800}', text)
+

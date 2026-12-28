@@ -152,6 +152,13 @@ class BrowserLabPage(QWidget):
         intro.setObjectName("muted")
         intro.setWordWrap(True)
         root.addWidget(intro)
+        scope_notice = QLabel(
+            "SCOPE PROTECTION: requests to other origins are blocked until each origin is separately approved in Scope Manager. "
+            "Sites that load scripts, styles, fonts, or images from external CDNs may look incomplete until those authorized origins are added."
+        )
+        scope_notice.setObjectName("muted")
+        scope_notice.setWordWrap(True)
+        root.addWidget(scope_notice)
 
         toolbar = QHBoxLayout()
         self.launch_button = QPushButton("Launch Built-in Browser")

@@ -146,6 +146,16 @@ class BrowserWorker:
             })
 
     def _ensure(self) -> None:
+        # Recover cleanly if Chromium crashed or its renderer disconnected.
+        existing_browser = getattr(self, "_browser", None)
+        if existing_browser is not None:
+            try:
+                if not existing_browser.is_connected():
+                    self._emit("browser_recovery", "Chromium disconnected; resetting the isolated browser session.")
+                    self._close_browser()
+            except Exception:
+                self._emit("browser_recovery", "Chromium health check failed; resetting the isolated browser session.")
+                self._close_browser()
         self._prune_pages()
         if self._page is not None:
             try:
@@ -164,12 +174,15 @@ class BrowserWorker:
         if not getattr(self, "_playwright", None):
             self._playwright = sync_playwright().start()
         if not getattr(self, "_browser", None):
-            self._browser = self._playwright.chromium.launch(headless=HEADLESS)
+            self._browser = self._playwright.chromium.launch(
+                headless=HEADLESS,
+                args=["--disable-dev-shm-usage"],
+            )
         if not getattr(self, "_context", None):
             self._context = self._browser.new_context(
                 accept_downloads=False,
                 ignore_https_errors=False,
-                viewport={"width": 1440, "height": 900},
+                viewport={"width": 1280, "height": 800},
             )
             self._context.route("**/*", self._route_request)
             self._context.on("page", self._on_context_page)
