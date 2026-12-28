@@ -571,11 +571,14 @@ class EngagementStore:
                         raise ValueError("Evidence asset must belong to the selected engagement.")
                 if clean_finding_id:
                     found = conn.execute(
-                        "SELECT id FROM findings WHERE id=? AND engagement_id=?",
+                        "SELECT id,asset_id FROM findings WHERE id=? AND engagement_id=?",
                         (clean_finding_id, row["engagement_id"]),
                     ).fetchone()
                     if found is None:
                         raise ValueError("Evidence finding must belong to the selected engagement.")
+                    finding_asset_id = str(found["asset_id"] or "")
+                    if clean_asset_id and finding_asset_id and finding_asset_id != clean_asset_id:
+                        raise ValueError("Evidence asset link conflicts with the selected finding's asset.")
                 storage_path.parent.mkdir(parents=True, exist_ok=True)
                 fd, temp_name = tempfile.mkstemp(prefix=".evidence-", suffix=".tmp", dir=storage_path.parent)
                 with os.fdopen(fd, "wb") as handle:

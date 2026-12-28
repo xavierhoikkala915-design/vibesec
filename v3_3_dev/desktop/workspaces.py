@@ -2220,6 +2220,12 @@ class EngagementStudioPage(WorkspacePage):
         engagement_id = self._engagement_id()
         if not engagement_id or not hasattr(self, "output"):
             return
+        if getattr(self, "_evidence_option_engagement_id", "") != engagement_id:
+            self.evidence_asset.clear()
+            self.evidence_asset.addItem("Engagement-level · no asset link", "")
+            self.evidence_finding.clear()
+            self.evidence_finding.addItem("Engagement-level · no finding link", "")
+            self._evidence_option_engagement_id = engagement_id
         from urllib.parse import quote
         encoded = quote(engagement_id, safe="")
         def assets_loaded(assets_result: dict) -> None:

@@ -71,6 +71,12 @@ class VibeSec42FoundationTests(unittest.TestCase):
                 store.add_evidence_attachment(first["id"], "payload.exe", b"not executable")
             with self.assertRaises(ValueError):
                 store.add_evidence_attachment(first["id"], "note.txt", b"data", media_type="application/pdf")
+            other_asset = store.add_asset(first["id"], "https://other.lab.example", "web_app")
+            with self.assertRaisesRegex(ValueError, "conflicts"):
+                store.add_evidence_attachment(
+                    first["id"], "mismatch.txt", b"wrong asset link",
+                    asset_id=other_asset["id"], finding_id=finding["id"],
+                )
             with self.assertRaises(ValueError):
                 store.add_evidence_attachment(first["id"], "empty.txt", b"")
             self.assertTrue(store.delete_evidence_attachment(first["id"], attachment["id"]))
