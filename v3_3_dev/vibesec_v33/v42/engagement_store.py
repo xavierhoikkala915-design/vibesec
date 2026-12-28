@@ -289,6 +289,80 @@ class EngagementStore:
             )
         return row
 
+    def update_finding(self, finding_id: str, updates: dict) -> dict | None:
+        """Update reviewed finding fields while retaining engagement ownership."""
+        if not isinstance(updates, dict):
+            raise ValueError("Finding updates must be an object.")
+        allowed = {
+            "title", "severity", "cvss", "confidence", "status",
+            "cve_id", "tags", "evidence", "description", "recommendation",
+        }
+        if not updates or any(key not in allowed for key in updates):
+            raise ValueError("Unsupported or empty finding update.")
+        clean = {}
+        if "title" in updates:
+            title = str(updates["title"]).strip()[:240]
+            if not title:
+                raise ValueError("Finding title cannot be empty.")
+            clean["title"] = title
+        if "severity" in updates:
+            severity = str(updates["severity"]).lower()
+            if severity not in {"critical", "high", "medium", "low", "info"}:
+                raise ValueError("Unsupported severity.")
+            clean["severity"] = severity
+        if "cvss" in updates:
+            cvss = updates["cvss"]
+            if cvss in {None, ""}:
+                clean["cvss"] = None
+            else:
+                cvss = float(cvss)
+                if not 0 <= cvss <= 10:
+                    raise ValueError("CVSS must be between 0.0 and 10.0.")
+                clean["cvss"] = cvss
+        if "confidence" in updates:
+            confidence = str(updates["confidence"]).strip()[:50]
+            if not confidence:
+                raise ValueError("Confidence cannot be empty.")
+            clean["confidence"] = confidence
+        if "status" in updates:
+            status = str(updates["status"]).lower()
+            if status not in {"incomplete", "needs_verification", "in_progress", "confirmed", "false_positive", "resolved"}:
+                raise ValueError("Unsupported finding status.")
+            clean["status"] = status
+        if "cve_id" in updates:
+            cve = str(updates["cve_id"] or "").upper().strip()
+            if cve and not re.fullmatch(r"CVE-\d{4}-\d{4,}", cve):
+                raise ValueError("CVE identifier is not valid.")
+            clean["cve_id"] = cve
+        if "tags" in updates:
+            tags = updates["tags"]
+            if not isinstance(tags, list):
+                raise ValueError("Finding tags must be a list.")
+            clean["tags_json"] = self._json(sorted({str(tag).strip().lower()[:40] for tag in tags if str(tag).strip()})[:30])
+        if "evidence" in updates:
+            evidence = updates["evidence"]
+            if not isinstance(evidence, (dict, list)):
+                raise ValueError("Evidence must be an object or list.")
+            clean["evidence_json"] = self._json(evidence)
+        if "description" in updates:
+            clean["description"] = str(updates["description"])[:8000]
+        if "recommendation" in updates:
+            clean["recommendation"] = str(updates["recommendation"])[:5000]
+        clean["updated_at"] = self._now()
+        columns = ", ".join(f"{key}=?" for key in clean)
+        with self._connect() as conn:
+            conn.execute(
+                f"UPDATE findings SET {columns} WHERE id=?",
+                (*clean.values(), str(finding_id)),
+            )
+            row = conn.execute("SELECT * FROM findings WHERE id=?", (str(finding_id),)).fetchone()
+        if row is None:
+            return None
+        item = dict(row)
+        item["tags"] = json.loads(item.pop("tags_json"))
+        item["evidence"] = json.loads(item.pop("evidence_json"))
+        return item
+
     def search_findings(
         self,
         engagement_id: str | None = None,

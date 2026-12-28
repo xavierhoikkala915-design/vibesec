@@ -361,6 +361,12 @@ class V33Handler(BaseHTTPRequestHandler):
                 )
                 EVENTS("engagement", "Created a VibeSec 4.2 engagement.", engagement=row["name"])
                 return self._json({"engagement": row})
+            if path == "/api/v42/assets/move":
+                moved = ENGAGEMENTS.move_asset(
+                    str(data.get("asset_id", "")),
+                    str(data.get("destination_engagement_id", "")),
+                )
+                return self._json({"moved": moved})
             if path == "/api/v42/assets/add":
                 asset = ENGAGEMENTS.add_asset(
                     str(data.get("engagement_id", "")),
@@ -371,6 +377,18 @@ class V33Handler(BaseHTTPRequestHandler):
                 )
                 EVENTS("asset", "Added an asset to a VibeSec 4.2 engagement.", asset=asset["address"])
                 return self._json({"asset": asset})
+            if path == "/api/v42/findings/update":
+                updates = data.get("updates", {})
+                if not isinstance(updates, dict):
+                    return self._error("Finding updates must be an object.")
+                finding = ENGAGEMENTS.update_finding(
+                    str(data.get("finding_id", "")),
+                    updates,
+                )
+                if finding is None:
+                    return self._error("Finding was not found.", 404)
+                EVENTS("finding", "Updated finding review status and metadata.", title=finding["title"], status=finding["status"])
+                return self._json({"finding": finding})
             if path == "/api/v42/findings/add":
                 finding_payload = data.get("finding", {})
                 if not isinstance(finding_payload, dict):
@@ -585,6 +603,7 @@ class V33Handler(BaseHTTPRequestHandler):
                     title=str(data.get("title", "VibeSec Security Assessment Report")),
                     executive_summary=str(data.get("executive_summary", "")),
                     sections=data.get("sections") if isinstance(data.get("sections"), dict) else {},
+                    include_unverified=data.get("include_unverified") is True,
                 )
                 EVENTS("report", "Exported a VibeSec 4.2 guided report.", path=report["path"], count=report["count"])
                 return self._json(report)

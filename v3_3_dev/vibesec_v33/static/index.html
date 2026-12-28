@@ -152,6 +152,8 @@ pipx install pip-audit
       <div class="field"><label>Host / origin / asset identifier</label><input id="v42AssetAddress" placeholder="https://your-authorized-lab.example"></div>
       <div class="grid2"><div class="field"><label>Asset type</label><select id="v42AssetType"><option value="network_host">Network host</option><option value="web_app">Web app</option><option value="router">Router</option><option value="workstation">Workstation</option><option value="service">Service</option><option value="non_device">Non-device</option></select></div><div class="field"><label>Label</label><input id="v42AssetLabel" placeholder="Friendly name"></div></div>
       <button onclick="addV42Asset()">Add asset</button>
+      <div class="grid2"><div class="field"><label>Asset ID to move</label><input id="v42MoveAssetId" placeholder="Asset ID"></div><div class="field"><label>Destination engagement ID</label><input id="v42MoveDestination" placeholder="Destination ID"></div></div>
+      <button class="small" onclick="moveV42Asset()">Move asset and linked records</button>
       <div class="field"><label>Import scan (Nmap XML, JSON, CSV)</label><input id="v42ScanFile" type="file" accept=".xml,.json,.csv"></div>
       <button onclick="importV42Scan()">Import scan results</button>
     </div></section>
@@ -168,6 +170,10 @@ pipx install pip-audit
       <div class="field"><label>Finding title</label><input id="v42FindingTitle" placeholder="Observation / potential issue"></div>
       <div class="grid2"><div class="field"><label>Severity</label><select id="v42FindingSeverity"><option>info</option><option>low</option><option>medium</option><option>high</option><option>critical</option></select></div><div class="field"><label>Findings filter</label><input id="v42FindingSearch" placeholder="Keyword / CVE"></div></div>
       <div class="row wrap"><button onclick="saveV42Finding()">Save incomplete finding</button><button onclick="searchV42Findings()">Search findings</button></div>
+      <div class="grid2"><div class="field"><label>Finding ID to update</label><input id="v42FindingId" placeholder="Finding ID from listing"></div><div class="field"><label>Review status</label><select id="v42FindingStatus"><option value="incomplete">Incomplete</option><option value="needs_verification">Needs verification</option><option value="in_progress">In progress</option><option value="confirmed">Confirmed</option><option value="false_positive">False positive</option><option value="resolved">Resolved</option></select></div></div>
+      <div class="grid2"><div class="field"><label>Tags (comma separated)</label><input id="v42FindingTags" placeholder="web, headers, auth"></div><div class="field"><label>CVSS (optional)</label><input id="v42FindingCvss" placeholder="0.0–10.0"></div></div>
+      <div class="field"><label>Link CVE to finding (optional)</label><input id="v42FindingCve" placeholder="CVE-2024-12345"></div>
+      <button onclick="updateV42Finding()">Update selected finding</button>
       <div class="field"><label>NVD CVE or product/version query</label><input id="v42NvdQuery" placeholder="CVE-2024-12345 or product/version"></div>
       <button onclick="lookupV42Nvd()">Look up NVD</button>
     </div></section>
@@ -186,6 +192,8 @@ pipx install pip-audit
       <div class="row wrap"><button onclick="generateV42AiSummary()">Draft with configured AI provider</button><span class="muted tiny" id="v42SummaryProvider">Human review required</span></div>
       <div class="field"><label>Methodology</label><textarea id="v42Methodology" placeholder="Describe approved checks, tools, test window, and limitations."></textarea></div>
       <div class="field"><label>Remediation roadmap</label><textarea id="v42Roadmap" placeholder="List prioritized remediation steps and retest recommendations."></textarea></div>
+      <label class="row tiny"><input id="v42IncludeUnverified" type="checkbox" style="width:auto"> Include incomplete, unverified, or false-positive findings</label>
+      <div class="callout">Standard reports include only findings marked Confirmed or Resolved.</div>
       <div class="field"><label>Format</label><select id="v42ReportFormat"><option value="pdf">PDF with severity chart</option><option value="html">HTML</option><option value="markdown">Markdown</option><option value="csv">CSV</option><option value="json">JSON</option></select></div>
       <button class="primary" onclick="exportV42Report()">Build &amp; download report</button>
     </div></section>
@@ -563,6 +571,40 @@ async function saveV42Finding() {
     await refreshV42EngagementData();
   } catch (error) { alert("Could not save finding: " + error.message); }
 }
+async function updateV42Finding() {
+  const finding_id = document.getElementById("v42FindingId").value.trim();
+  if (!finding_id) return alert("Enter a finding ID from the engagement listing.");
+  const updates = {
+    status:document.getElementById("v42FindingStatus").value,
+    tags:document.getElementById("v42FindingTags").value.split(",").map(x=>x.trim()).filter(Boolean)
+  };
+  const cvss = document.getElementById("v42FindingCvss").value.trim();
+  if (cvss) {
+    const n = Number(cvss);
+    if (!Number.isFinite(n) || n < 0 || n > 10) return alert("CVSS must be from 0.0 to 10.0.");
+    updates.cvss = n;
+  }
+  const cve = document.getElementById("v42FindingCve").value.trim();
+  if (cve) updates.cve_id = cve;
+  if (!confirm("Update finding review status to " + updates.status + "? Standard reports include Confirmed or Resolved only.")) return;
+  try {
+    const result = await api("/api/v42/findings/update",{finding_id,updates});
+    v42Output({updated_finding:result.finding});
+    await refreshV42EngagementData();
+  } catch (error) { alert("Could not update finding: " + error.message); }
+}
+async function moveV42Asset() {
+  const asset_id = document.getElementById("v42MoveAssetId").value.trim();
+  const destination_engagement_id = document.getElementById("v42MoveDestination").value.trim();
+  if (!asset_id || !destination_engagement_id) return alert("Enter both an asset ID and a destination engagement ID.");
+  if (!confirm("Move this asset and its linked findings, notes, and scan history to the destination engagement?")) return;
+  try {
+    const result = await api("/api/v42/assets/move",{asset_id,destination_engagement_id});
+    if (!result.moved) throw new Error("The asset was not found.");
+    await refreshV42Engagements();
+    alert("Asset and linked records moved.");
+  } catch (error) { alert("Could not move asset: " + error.message); }
+}
 async function searchV42Findings() {
   const engagement_id = v42SelectedEngagement();
   if (!engagement_id) return alert("Select an engagement first.");
@@ -665,6 +707,7 @@ async function exportV42Report() {
     const report = await api("/api/v42/report/export",{
       engagement_id,format,
       executive_summary:document.getElementById("v42ExecSummary").value,
+      include_unverified:document.getElementById("v42IncludeUnverified").checked,
       sections:{
         "Methodology":document.getElementById("v42Methodology").value,
         "Remediation Roadmap":document.getElementById("v42Roadmap").value

@@ -154,7 +154,7 @@ class VibeSec42FoundationTests(unittest.TestCase):
             finding = {
                 "title": "=FORMULA",
                 "severity": "medium",
-                "status": "needs_verification",
+                "status": "confirmed",
                 "evidence": {"note": "example"},
             }
             csv_report = export_report([finding], Path(tmp), "csv")
@@ -260,6 +260,51 @@ class VibeSec42FoundationTests(unittest.TestCase):
         self.assertIn("misconfig,ssl", nuclei)
         ffuf = runner._build_argv("ffuf-common-paths", "https://lab.example")[1]
         self.assertIn("v42-common-paths.txt", ffuf)
+
+
+
+
+    def test_reports_exclude_unverified_findings_by_default(self):
+        from vibesec_v33.v42.reporting import export_report
+        with tempfile.TemporaryDirectory() as tmp:
+            rows = [
+                {"id": "done", "title": "Verified issue", "severity": "high", "status": "confirmed"},
+                {"id": "open", "title": "Needs verification", "severity": "medium", "status": "needs_verification"},
+                {"id": "fp", "title": "False positive", "severity": "low", "status": "false_positive"},
+            ]
+            report = export_report(rows, Path(tmp), "json")
+            payload = __import__("json").loads(Path(report["path"]).read_text(encoding="utf-8"))
+            self.assertEqual([item["id"] for item in payload["findings"]], ["done"])
+            self.assertEqual(payload["excluded_unverified_count"], 2)
+            inclusive = export_report(rows, Path(tmp), "json", include_unverified=True)
+            payload_all = __import__("json").loads(Path(inclusive["path"]).read_text(encoding="utf-8"))
+            self.assertEqual(len(payload_all["findings"]), 3)
+
+
+
+    def test_finding_review_fields_can_be_updated_and_validated(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = EngagementStore(Path(tmp) / "engagements.db")
+            engagement = store.create_engagement("Review workflow")
+            finding = store.add_finding({
+                "engagement_id": engagement["id"],
+                "title": "Potential issue",
+                "severity": "medium",
+                "status": "incomplete",
+            })
+            updated = store.update_finding(finding["id"], {
+                "status": "confirmed",
+                "tags": ["web", "verified"],
+                "cvss": 7.5,
+                "cve_id": "CVE-2024-12345",
+            })
+            self.assertEqual(updated["status"], "confirmed")
+            self.assertEqual(updated["tags"], ["verified", "web"])
+            self.assertEqual(updated["cvss"], 7.5)
+            self.assertEqual(updated["cve_id"], "CVE-2024-12345")
+            with self.assertRaises(ValueError):
+                store.update_finding(finding["id"], {"status": "exploit-complete"})
+            self.assertIsNone(store.update_finding("missing-id", {"status": "confirmed"}))
 
 
 

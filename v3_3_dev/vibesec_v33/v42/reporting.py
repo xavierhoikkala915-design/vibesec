@@ -63,11 +63,23 @@ def export_report(
     title: str = "VibeSec Security Assessment Report",
     executive_summary: str = "",
     sections: dict | None = None,
+    include_unverified: bool = False,
 ) -> dict:
     if not isinstance(findings, list) or any(not isinstance(row, dict) for row in findings):
         raise ReportError("Findings must be a list of objects.")
     if len(findings) > 5000:
         raise ReportError("This report is limited to 5,000 findings.")
+    all_findings = list(findings)
+    # PenPeeper-style reporting behavior: only completed, researcher-verified
+    # findings are included by default. Unverified rows remain in the database.
+    reportable = {"confirmed", "resolved"}
+    excluded_count = sum(
+        1 for row in all_findings
+        if str(row.get("status", "")).lower() not in reportable
+    )
+    findings = all_findings if include_unverified else [
+        row for row in all_findings if str(row.get("status", "")).lower() in reportable
+    ]
     safe_format = str(format_name or "").lower()
     if safe_format not in {"markdown", "json", "html", "csv", "pdf"}:
         raise ReportError("Supported report formats are Markdown, JSON, HTML, CSV, and PDF.")
@@ -85,8 +97,14 @@ def export_report(
         "sections": report_sections,
         "severity_counts": counts,
         "finding_count": len(findings),
+        "excluded_unverified_count": 0 if include_unverified else excluded_count,
+        "included_unverified": bool(include_unverified),
         "findings": findings,
-        "review_note": "AI-assisted content and assessment observations require researcher review before external distribution.",
+        "review_note": (
+            "AI-assisted content and assessment observations require researcher review before external distribution. "
+            + ("This report includes unverified findings at the operator's request." if include_unverified
+               else f"Only confirmed or resolved findings are included; {excluded_count} incomplete, unverified, or false-positive finding(s) were excluded.")
+        ),
     }
 
     if safe_format == "json":

@@ -1164,6 +1164,36 @@ class ReportsPage(WorkspacePage):
         self._last_path = ""
 
 
+    def update_finding(self) -> None:
+        finding_id = self.finding_id.text().strip()
+        if not finding_id:
+            self.status.setText("Enter the finding ID from the findings output first.")
+            return
+        updates = {
+            "status": str(self.finding_status.currentData() or "needs_verification"),
+            "tags": [item.strip() for item in self.finding_tags.text().split(",") if item.strip()],
+        }
+        cvss_text = self.finding_cvss.text().strip()
+        if cvss_text:
+            try:
+                updates["cvss"] = float(cvss_text)
+            except ValueError:
+                self.status.setText("CVSS must be a number from 0.0 to 10.0.")
+                return
+        if not self.confirm(
+            self,
+            "Update finding review",
+            "Update finding " + finding_id + " to " + updates["status"] + "?\n\n"
+            "Only Confirmed or Resolved findings are included in standard reports.",
+        ):
+            return
+        self.api("POST", "/api/v42/findings/update", {
+            "finding_id": finding_id, "updates": updates,
+        }, success=lambda result: (
+            self.status.setText("Finding updated: " + str(result.get("finding", {}).get("status", ""))),
+            self.refresh_engagement_data(),
+        ), failure=lambda err: self.status.setText("Could not update finding: " + err))
+
     def analyze_engagement(self) -> None:
         engagement_id = self._engagement_id()
         if not engagement_id:
@@ -1660,6 +1690,25 @@ class EngagementStudioPage(WorkspacePage):
         finding_row.addWidget(save_finding)
         root.addLayout(finding_row)
 
+        review_row = QHBoxLayout()
+        self.finding_id = QLineEdit()
+        self.finding_id.setPlaceholderText("Finding ID (from list/output)")
+        self.finding_status = QComboBox()
+        for value in ("incomplete", "needs_verification", "in_progress", "confirmed", "false_positive", "resolved"):
+            self.finding_status.addItem(value.replace("_", " ").title(), value)
+        self.finding_tags = QLineEdit()
+        self.finding_tags.setPlaceholderText("Comma-separated tags")
+        self.finding_cvss = QLineEdit()
+        self.finding_cvss.setPlaceholderText("CVSS 0.0–10.0")
+        update_finding_button = QPushButton("Update Finding")
+        update_finding_button.clicked.connect(self.update_finding)
+        review_row.addWidget(self.finding_id, 2)
+        review_row.addWidget(self.finding_status)
+        review_row.addWidget(self.finding_tags, 1)
+        review_row.addWidget(self.finding_cvss)
+        review_row.addWidget(update_finding_button)
+        root.addLayout(review_row)
+
         cve_row = QHBoxLayout()
         self.cve_query = QLineEdit()
         self.cve_query.setPlaceholderText("CVE-2024-12345 or product/version search")
@@ -1715,6 +1764,9 @@ class EngagementStudioPage(WorkspacePage):
         root.addLayout(note_row)
 
         report_row = QHBoxLayout()
+        self.include_unverified = QCheckBox("Include incomplete / unverified findings")
+        self.include_unverified.setChecked(False)
+        root.addWidget(self.include_unverified)
         self.report_format = QComboBox()
         for label, value in (
             ("PDF", "pdf"), ("HTML", "html"), ("Markdown", "markdown"),
@@ -2022,6 +2074,7 @@ class EngagementStudioPage(WorkspacePage):
             "engagement_id": engagement_id,
             "format": fmt,
             "executive_summary": self.executive_summary.toPlainText(),
+            "include_unverified": self.include_unverified.isChecked(),
             "sections": {
                 "Methodology": self.methodology.toPlainText(),
                 "Remediation Roadmap": self.roadmap.toPlainText(),

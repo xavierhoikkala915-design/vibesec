@@ -38,11 +38,11 @@
 | Asset discovery and asset inventory | Foundation added: typed assets and metadata |
 | Device/asset icons and labels | Foundation added |
 | Non-device findings and assets | Foundation added |
-| Finding severity, confidence, status, CVSS, and CVE link | Foundation added |
-| Incomplete, in-progress, verified, false-positive, and resolved states | Foundation added |
+| Finding severity, confidence, status, CVSS, and CVE link | Foundation added: finding update API and desktop/Web status, tag, CVSS, and CVE controls |
+| Incomplete, in-progress, verified, false-positive, and resolved states | Foundation added: report defaults to Confirmed/Resolved only; optional explicit override includes unverified/false-positive rows |
 | Tags and advanced finding search/filter | Foundation added |
 | Keyword/category search across services, findings, CVEs, and assets | Foundation added: finding keyword/tag filters in API and UI; cross-entity category search still planned |
-| Move assets between engagements | Foundation added |
+| Move assets between engagements | Foundation added: move API also moves linked findings, notes, and scan history |
 | Manual finding-to-CVE association | Foundation added |
 | Engagement notes, scan notes, screenshots, and evidence attachments | Planned; note metadata model is present |
 | Import third-party scan results | Foundation added: Nmap XML, normalized JSON, and CSV |
@@ -111,7 +111,7 @@ The tool manager must detect availability, show purpose/version, test connectivi
 
 | Feature | Status |
 |---|---|
-| HTML, Markdown, JSON, CSV, and PDF reporting | Foundation added: guided Markdown/HTML/JSON/CSV/PDF report builder; desktop editor integration planned |
+| HTML, Markdown, JSON, CSV, and PDF reporting | Foundation added: guided exports in desktop and Web Studio; HTML/Markdown/JSON/CSV/PDF with severity chart, download endpoint, and completed-finding filter |
 | CVSS severity and business-risk prioritization | Foundation added: CVSS/severity plus confidence triage score; business-context weighting remains planned |
 | AI executive summary | Foundation added: explicit user-triggered summary through existing configured AI bridge; output is a draft requiring review |
 | AI evidence examination, suggested verification commands/tools, and remediation recommendations | Planned; the bounded agent and approval engine are foundation dependencies |
