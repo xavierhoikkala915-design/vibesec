@@ -1043,11 +1043,11 @@ async function sendChatTabMessage(options={}) {
     document.getElementById("chatConnection").classList.add("ok");
   } catch(error) {
     if(error.name==="AbortError") {
-      body.textContent=reply?reply+"\\n\\n[Generation stopped.]":"Generation stopped.";
+      body.textContent=reply?reply+"\n\n[Generation stopped.]":"Generation stopped.";
       document.getElementById("chatTabStatus").textContent="Generation stopped.";
       if(reply) {chatTabLastPrompt=prompt;chatTabLastReply=reply;document.getElementById("chatTabCopy").disabled=false;}
     } else {
-      body.textContent=reply?reply+"\\n\\n[Stream interrupted: "+error.message+"]":"The AI request could not complete: "+error.message+"\\n\\nCheck that the VibeSec AI bridge is running and a provider key is configured. Browser Lab does not need to be started.";
+      body.textContent=reply?reply+"\n\n[Stream interrupted: "+error.message+"]":"The AI request could not complete: "+error.message+"\n\nCheck that the VibeSec AI bridge is running and a provider key is configured. Browser Lab does not need to be started.";
       document.getElementById("chatTabStatus").textContent="AI bridge unavailable";
     }
   } finally {
@@ -1702,11 +1702,11 @@ async function sendHudMessage(imageB64, promptOverride, regenerate=false) {
     }
   } catch (error) {
     if(error.name==="AbortError") {
-      live.body.textContent=reply ? reply+"\\n\\n[Generation stopped.]" : "Generation stopped.";
+      live.body.textContent=reply ? reply+"\n\n[Generation stopped.]" : "Generation stopped.";
       status("aiStatus","Generation stopped.");
       if(reply){hudLastPrompt=actualPrompt;hudLastReply=reply;regenerateButton.disabled=false;copyButton.disabled=false;}
     } else {
-      live.body.textContent=(reply?reply+"\\n\\n":"")+error.message+"\\n\\nCheck that your AI provider key is configured.";
+      live.body.textContent=(reply?reply+"\n\n":"")+error.message+"\n\nCheck that your AI provider key is configured.";
       status("aiStatus","AI request failed");
     }
   } finally {
