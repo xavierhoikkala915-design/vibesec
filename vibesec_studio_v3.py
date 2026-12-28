@@ -182,7 +182,7 @@ def public_key_status() -> dict[str, dict[str, Any]]:
 def token_limit(prompt: str) -> int:
     code_words = ("code", "script", "write", "build", "create", "function", "python", "bash", "javascript", "html", "fix", "refactor", "program", "app")
     lowered = prompt.lower()
-    return 8192 if any(re.search(rf"\b{re.escape(word)}\b", lowered) for word in code_words) else 700
+    return 4096 if any(re.search(rf"\b{re.escape(word)}\b", lowered) for word in code_words) else 512
 
 
 def workspace_context() -> str:
@@ -365,7 +365,7 @@ def iter_ai_events(prompt: str, provider: str = "auto", history: list[dict[str, 
     provider = provider if provider in PROVIDERS else "auto"
     persona = persona if persona in PERSONA_NAMES else "pentest"
     history = history or [{"role": "user", "text": prompt}]
-    sys_prompt = PERSONAS[persona] + workspace_context()
+    sys_prompt = (PERSONAS[persona] + "\\nBe direct, natural, and conversational. Match the user’s tone without forced slang. Lead with the useful answer, avoid filler, and keep simple answers short. For complex requests, provide complete steps and explain important tradeoffs. " + workspace_context())
     if target.strip():
         sys_prompt += f"\n[User-supplied authorized scope: {target.strip()[:500]}]"
     max_tok = token_limit(prompt)
@@ -413,7 +413,7 @@ def ask_ai(prompt: str, provider: str = "auto", history: list[dict[str, str]] | 
         persona = "pentest"
     if not history:
         history = [{"role": "user", "text": prompt}]
-    sys_prompt = PERSONAS[persona] + workspace_context()
+    sys_prompt = (PERSONAS[persona] + "\\nBe direct, natural, and conversational. Match the user’s tone without forced slang. Lead with the useful answer, avoid filler, and keep simple answers short. For complex requests, provide complete steps and explain important tradeoffs. " + workspace_context())
     if target.strip():
         sys_prompt += f"\n[User-supplied authorized scope: {target.strip()[:500]}]"
     max_tok = token_limit(prompt)
