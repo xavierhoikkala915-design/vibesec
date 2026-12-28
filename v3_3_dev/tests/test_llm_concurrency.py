@@ -1,8 +1,13 @@
 from __future__ import annotations
 
+import sys
 import threading
 import time
 import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
 
 from vibesec_v33.v42.llm_concurrency import LLMRequestLimiter
 
