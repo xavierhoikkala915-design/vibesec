@@ -11,7 +11,7 @@ if [[ ! -x "$PYTHON" ]]; then
   exit 1
 fi
 
-if ! "$PYTHON" -c 'import PySide6' >/dev/null 2>&1; then
+if ! "$PYTHON" -c 'import importlib.util,sys; sys.exit(0 if importlib.util.find_spec("PySide6") else 1)' >/dev/null 2>&1; then
   echo "PySide6 is not installed. Run: bash $DESKTOP_DIR/setup-desktop.sh" >&2
   exit 1
 fi
@@ -29,4 +29,8 @@ export PYTHONPATH="$DESKTOP_DIR"
 export QT_QPA_PLATFORM=xcb
 
 cd "$V3_ROOT"
-exec "$PYTHON" -X dev "$HERE/launcher.py" "$@"
+PYTHON_ARGS=()
+if [[ "${VIBESEC_PYTHON_DEV_MODE:-0}" == "1" ]]; then
+  PYTHON_ARGS+=("-X" "dev")
+fi
+exec "$PYTHON" "${PYTHON_ARGS[@]}" "$HERE/launcher.py" "$@"
