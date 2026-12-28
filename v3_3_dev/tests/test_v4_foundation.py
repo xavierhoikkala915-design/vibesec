@@ -129,6 +129,18 @@ class VibeSecV4FoundationTests(unittest.TestCase):
         self.assertIn("def copy_last_reply(self)", chat)
         self.assertIn("def regenerate_last_reply(self)", chat)
 
+    def test_v4_mini_hud_streams_and_only_attaches_screen_when_enabled(self):
+        source = (ROOT / "vibesec_v33" / "static" / "index.html").read_text(encoding="utf-8")
+        hud = source[source.index("async function sendHudMessage("):source.index("async function toggleScreenShare()", source.index("async function sendHudMessage("))]
+        self.assertIn('id="screenButton">Share screen: OFF', source)
+        self.assertIn("let screenStream = null", source)
+        self.assertIn("await captureHudScreenImage()", hud)
+        self.assertIn("streamAssistant({", hud)
+        self.assertIn("image_b64: attachedImage || \"\"", hud)
+        self.assertIn("stopHudGeneration()", hud)
+        self.assertIn("regenerateHudMessage()", hud)
+        self.assertIn("copyHudReply()", hud)
+
     def test_legacy_screen_vision_requires_explicit_share_toggle(self):
         source = (ROOT.parent / "v3_ui.html").read_text(encoding="utf-8")
         self.assertIn('id="shareBtn" onclick="startScreen()">▣ Share screen: OFF', source)
