@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import csv
 import hashlib
 import io
@@ -667,6 +668,82 @@ class EngagementStore:
             )
         self._evidence_path(storage_name).unlink(missing_ok=True)
         return True
+
+    def export_evidence_attachments(
+        self,
+        engagement_id: str,
+        *,
+        max_total_bytes: int = 5 * 1024 * 1024,
+    ) -> list[dict]:
+        """Return verified Base64 evidence rows for an encrypted project bundle."""
+        attachments = self.list_evidence_attachments(engagement_id, limit=500)
+        exported: list[dict] = []
+        total_bytes = 0
+        for metadata in attachments:
+            result = self.read_evidence_attachment(engagement_id, metadata["id"])
+            if result is None:
+                raise ValueError("An evidence attachment disappeared during project export.")
+            verified_metadata, raw = result
+            total_bytes += len(raw)
+            if total_bytes > max_total_bytes:
+                raise ValueError("Project evidence attachments exceed the 5 MB encrypted-bundle limit.")
+            exported.append({
+                **verified_metadata,
+                "data_b64": base64.b64encode(raw).decode("ascii"),
+            })
+        return exported
+
+    def import_evidence_attachments(
+        self,
+        engagement_id: str,
+        attachments: list,
+        *,
+        asset_id_map: dict[str, str] | None = None,
+        finding_id_map: dict[str, str] | None = None,
+        max_total_bytes: int = 5 * 1024 * 1024,
+    ) -> int:
+        """Restore attachment rows from a decrypted bundle after validating all content."""
+        if not isinstance(attachments, list) or len(attachments) > 500:
+            raise ValueError("Project evidence must be a list of at most 500 attachments.")
+        asset_id_map = asset_id_map or {}
+        finding_id_map = finding_id_map or {}
+        prepared: list[tuple[dict, bytes]] = []
+        total_bytes = 0
+        for row in attachments:
+            if not isinstance(row, dict):
+                raise ValueError("Project evidence attachment metadata is invalid.")
+            encoded = row.get("data_b64")
+            if not isinstance(encoded, str) or len(encoded) > 7 * 1024 * 1024:
+                raise ValueError("Project evidence attachment data is missing or too large.")
+            try:
+                raw = base64.b64decode(encoded, validate=True)
+            except (ValueError, TypeError) as exc:
+                raise ValueError("Project evidence attachment Base64 is invalid.") from exc
+            total_bytes += len(raw)
+            if not raw or total_bytes > max_total_bytes:
+                raise ValueError("Project evidence attachments exceed the 5 MB import limit.")
+            expected_hash = str(row.get("sha256") or "").lower()
+            if expected_hash and hashlib.sha256(raw).hexdigest() != expected_hash:
+                raise ValueError("Project evidence attachment integrity check failed.")
+            old_asset_id = str(row.get("asset_id") or "")
+            old_finding_id = str(row.get("finding_id") or "")
+            if old_asset_id and old_asset_id not in asset_id_map:
+                raise ValueError("Project evidence references an asset that was not imported.")
+            if old_finding_id and old_finding_id not in finding_id_map:
+                raise ValueError("Project evidence references a finding that was not imported.")
+            prepared.append((row, raw))
+
+        for row, raw in prepared:
+            self.add_evidence_attachment(
+                engagement_id,
+                str(row.get("filename") or "evidence.txt"),
+                raw,
+                asset_id=asset_id_map.get(str(row.get("asset_id") or "")),
+                finding_id=finding_id_map.get(str(row.get("finding_id") or "")),
+                media_type=str(row.get("media_type") or "") or None,
+                description=str(row.get("description") or ""),
+            )
+        return len(prepared)
 
     def begin_scan(
         self,
