@@ -1164,177 +1164,6 @@ class ReportsPage(WorkspacePage):
         self._last_path = ""
 
 
-    def generate_ai_plan(self) -> None:
-        engagement_id = self._engagement_id()
-        target = self.command_target.text().strip()
-        goal = self.agent_goal.text().strip()
-        if not engagement_id or not target or len(goal) < 8:
-            self.status.setText("Select an engagement, enter the exact target, and provide a clear AI goal.")
-            return
-        if not self.authorization_ack.isChecked():
-            self.status.setText("Confirm ownership or written authorization before asking AI to plan.")
-            return
-        if not self.confirm(
-            self,
-            "Generate AI assessment plan",
-            "Send this engagement context and goal to the configured AI provider? "
-            "No action runs until you approve each step individually.",
-        ):
-            return
-        self.api("POST", "/api/v42/agent/plan", {
-            "engagement_id": engagement_id,
-            "target": target,
-            "goal": goal,
-            "authorization_confirmed": True,
-            "provider": "auto",
-        }, success=self._agent_plan_created,
-           failure=lambda err: self.status.setText("AI plan generation failed: " + err),
-           timeout=100.0)
-
-    def _agent_plan_created(self, result: dict) -> None:
-        self.agent_plan_id = str(result.get("plan_id", ""))
-        self.agent_plan_actions = {
-            str(row.get("action_id")): row
-            for row in result.get("actions", [])
-            if isinstance(row, dict) and row.get("action_id")
-        }
-        self.agent_action.clear()
-        for action_id, row in self.agent_plan_actions.items():
-            self.agent_action.addItem(
-                f"{row.get('phase')} · {row.get('profile')} · {row.get('purpose')}",
-                action_id,
-            )
-        self.output.setPlainText(json.dumps(result, ensure_ascii=False, indent=2, default=str))
-        self.status.setText(
-            f"AI proposed {len(self.agent_plan_actions)} step(s) · nothing has run · review each step."
-        )
-
-    def execute_ai_plan_step(self) -> None:
-        action_id = str(self.agent_action.currentData() or "")
-        action = self.agent_plan_actions.get(action_id)
-        approval = str(self.agent_approval.currentData() or "deny")
-        if not self.agent_plan_id or not action:
-            self.status.setText("Generate an AI plan and select a pending step first.")
-            return
-        if not self.authorization_ack.isChecked():
-            self.status.setText("Reconfirm ownership or written authorization before executing.")
-            return
-        if not self.confirm(
-            self,
-            "Approve AI-proposed step",
-            f"{action.get('phase')} · {action.get('profile')}\n"
-            f"Target: {action.get('target')}\nPurpose: {action.get('purpose')}\n\n"
-            "Only the fixed reviewed profile will run. Scope is rechecked by the backend.",
-        ):
-            return
-        self.api("POST", "/api/v42/agent/execute", {
-            "plan_id": self.agent_plan_id,
-            "action_id": action_id,
-            "approval": approval,
-            "authorization_confirmed": True,
-        }, success=self._agent_step_finished,
-           failure=lambda err: self.status.setText("AI step blocked: " + err),
-           timeout=200.0)
-
-    def _agent_step_finished(self, result: dict) -> None:
-        action = result.get("action", {})
-        action_id = str(action.get("action_id", ""))
-        status = str(result.get("status", "unknown"))
-        if action_id in self.agent_plan_actions:
-            self.agent_plan_actions[action_id]["status"] = status
-            label = self.agent_action.findData(action_id)
-            if label >= 0:
-                self.agent_action.setItemText(
-                    label,
-                    f"{self.agent_plan_actions[action_id].get('phase')} · "
-                    f"{self.agent_plan_actions[action_id].get('profile')} · {status}",
-                )
-        self.output.setPlainText(json.dumps(result, ensure_ascii=False, indent=2, default=str))
-        remaining = int(result.get("remaining_steps", 0))
-        self.status.setText(f"AI plan step: {status} · {remaining} step(s) awaiting approval.")
-        if remaining == 0:
-            self.agent_plan_id = ""
-            self.authorization_ack.setChecked(False)
-        self.refresh_engagement_data()
-
-    def update_finding(self) -> None:
-        finding_id = self.finding_id.text().strip()
-        if not finding_id:
-            self.status.setText("Enter the finding ID from the findings output first.")
-            return
-        updates = {
-            "status": str(self.finding_status.currentData() or "needs_verification"),
-            "tags": [item.strip() for item in self.finding_tags.text().split(",") if item.strip()],
-        }
-        cvss_text = self.finding_cvss.text().strip()
-        if cvss_text:
-            try:
-                updates["cvss"] = float(cvss_text)
-            except ValueError:
-                self.status.setText("CVSS must be a number from 0.0 to 10.0.")
-                return
-        if not self.confirm(
-            self,
-            "Update finding review",
-            "Update finding " + finding_id + " to " + updates["status"] + "?\n\n"
-            "Only Confirmed or Resolved findings are included in standard reports.",
-        ):
-            return
-        self.api("POST", "/api/v42/findings/update", {
-            "finding_id": finding_id, "updates": updates,
-        }, success=lambda result: (
-            self.status.setText("Finding updated: " + str(result.get("finding", {}).get("status", ""))),
-            self.refresh_engagement_data(),
-        ), failure=lambda err: self.status.setText("Could not update finding: " + err))
-
-    def analyze_engagement(self) -> None:
-        engagement_id = self._engagement_id()
-        if not engagement_id:
-            self.status.setText("Select an engagement first.")
-            return
-        include_nvd = self.include_nvd.isChecked()
-        message = (
-            "Build the local inventory, triage findings, deduplicate similar entries, and group related observations?"
-            if not include_nvd else
-            "Build the local inventory and send observed product/version strings to NVD for candidate CVE matching?"
-        )
-        if not self.confirm(self, "Two-phase analysis", message):
-            return
-        from urllib.parse import quote
-        path = "/api/v42/analysis?engagement_id=" + quote(engagement_id, safe="") + "&include_nvd=" + ("1" if include_nvd else "0")
-        self.api("GET", path, success=lambda result: self.output.setPlainText(json.dumps(result, ensure_ascii=False, indent=2, default=str)),
-                 failure=lambda err: self.status.setText("Analysis failed: " + err), timeout=120.0)
-
-    def generate_ai_summary(self) -> None:
-        engagement_id = self._engagement_id()
-        if not engagement_id:
-            self.status.setText("Select an engagement first.")
-            return
-        if not self.confirm(self, "AI executive summary", "Send this engagement's assets and findings to the configured VibeSec AI provider? Review and edit the result before using it."):
-            return
-        self.api("POST", "/api/v42/analysis/ai-summary", {
-            "engagement_id": engagement_id, "provider": "auto",
-        }, success=lambda result: self._set_ai_summary(result),
-           failure=lambda err: self.status.setText("AI summary failed: " + err), timeout=90.0)
-
-    def _set_ai_summary(self, result: dict) -> None:
-        self.executive_summary.setPlainText(str(result.get("summary", "")))
-        self.status.setText("AI draft from " + str(result.get("provider", "configured provider")) + " · human review required.")
-
-    def save_note(self) -> None:
-        engagement_id = self._engagement_id()
-        title = self.note_title.text().strip()
-        body = self.note_body.text().strip()
-        if not engagement_id or not title or not body:
-            self.status.setText("Select an engagement and enter a note title and body.")
-            return
-        self.api("POST", "/api/v42/notes/add", {
-            "engagement_id": engagement_id, "title": title, "body": body,
-        }, success=lambda _result: (
-            self.note_title.clear(), self.note_body.clear(),
-            self.status.setText("Note saved."), self.refresh_engagement_data(),
-        ), failure=lambda err: self.status.setText("Could not save note: " + err))
-
     def export_report(self) -> None:
         format_name = str(self.format.currentData() or "markdown")
         if not self.confirm(self, "Export findings report", f"Export all saved findings as {format_name.upper()} to the local evidence folder?"):
@@ -1902,6 +1731,177 @@ class EngagementStudioPage(WorkspacePage):
         self.output = self.output_box("Engagement assets, findings, scan results, and report locations will appear here.")
         root.addWidget(self.output, 1)
         self.refresh_engagements()
+
+    def generate_ai_plan(self) -> None:
+        engagement_id = self._engagement_id()
+        target = self.command_target.text().strip()
+        goal = self.agent_goal.text().strip()
+        if not engagement_id or not target or len(goal) < 8:
+            self.status.setText("Select an engagement, enter the exact target, and provide a clear AI goal.")
+            return
+        if not self.authorization_ack.isChecked():
+            self.status.setText("Confirm ownership or written authorization before asking AI to plan.")
+            return
+        if not self.confirm(
+            self,
+            "Generate AI assessment plan",
+            "Send this engagement context and goal to the configured AI provider? "
+            "No action runs until you approve each step individually.",
+        ):
+            return
+        self.api("POST", "/api/v42/agent/plan", {
+            "engagement_id": engagement_id,
+            "target": target,
+            "goal": goal,
+            "authorization_confirmed": True,
+            "provider": "auto",
+        }, success=self._agent_plan_created,
+           failure=lambda err: self.status.setText("AI plan generation failed: " + err),
+           timeout=100.0)
+
+    def _agent_plan_created(self, result: dict) -> None:
+        self.agent_plan_id = str(result.get("plan_id", ""))
+        self.agent_plan_actions = {
+            str(row.get("action_id")): row
+            for row in result.get("actions", [])
+            if isinstance(row, dict) and row.get("action_id")
+        }
+        self.agent_action.clear()
+        for action_id, row in self.agent_plan_actions.items():
+            self.agent_action.addItem(
+                f"{row.get('phase')} · {row.get('profile')} · {row.get('purpose')}",
+                action_id,
+            )
+        self.output.setPlainText(json.dumps(result, ensure_ascii=False, indent=2, default=str))
+        self.status.setText(
+            f"AI proposed {len(self.agent_plan_actions)} step(s) · nothing has run · review each step."
+        )
+
+    def execute_ai_plan_step(self) -> None:
+        action_id = str(self.agent_action.currentData() or "")
+        action = self.agent_plan_actions.get(action_id)
+        approval = str(self.agent_approval.currentData() or "deny")
+        if not self.agent_plan_id or not action:
+            self.status.setText("Generate an AI plan and select a pending step first.")
+            return
+        if not self.authorization_ack.isChecked():
+            self.status.setText("Reconfirm ownership or written authorization before executing.")
+            return
+        if not self.confirm(
+            self,
+            "Approve AI-proposed step",
+            f"{action.get('phase')} · {action.get('profile')}\n"
+            f"Target: {action.get('target')}\nPurpose: {action.get('purpose')}\n\n"
+            "Only the fixed reviewed profile will run. Scope is rechecked by the backend.",
+        ):
+            return
+        self.api("POST", "/api/v42/agent/execute", {
+            "plan_id": self.agent_plan_id,
+            "action_id": action_id,
+            "approval": approval,
+            "authorization_confirmed": True,
+        }, success=self._agent_step_finished,
+           failure=lambda err: self.status.setText("AI step blocked: " + err),
+           timeout=200.0)
+
+    def _agent_step_finished(self, result: dict) -> None:
+        action = result.get("action", {})
+        action_id = str(action.get("action_id", ""))
+        status = str(result.get("status", "unknown"))
+        if action_id in self.agent_plan_actions:
+            self.agent_plan_actions[action_id]["status"] = status
+            label = self.agent_action.findData(action_id)
+            if label >= 0:
+                self.agent_action.setItemText(
+                    label,
+                    f"{self.agent_plan_actions[action_id].get('phase')} · "
+                    f"{self.agent_plan_actions[action_id].get('profile')} · {status}",
+                )
+        self.output.setPlainText(json.dumps(result, ensure_ascii=False, indent=2, default=str))
+        remaining = int(result.get("remaining_steps", 0))
+        self.status.setText(f"AI plan step: {status} · {remaining} step(s) awaiting approval.")
+        if remaining == 0:
+            self.agent_plan_id = ""
+            self.authorization_ack.setChecked(False)
+        self.refresh_engagement_data()
+
+    def update_finding(self) -> None:
+        finding_id = self.finding_id.text().strip()
+        if not finding_id:
+            self.status.setText("Enter the finding ID from the findings output first.")
+            return
+        updates = {
+            "status": str(self.finding_status.currentData() or "needs_verification"),
+            "tags": [item.strip() for item in self.finding_tags.text().split(",") if item.strip()],
+        }
+        cvss_text = self.finding_cvss.text().strip()
+        if cvss_text:
+            try:
+                updates["cvss"] = float(cvss_text)
+            except ValueError:
+                self.status.setText("CVSS must be a number from 0.0 to 10.0.")
+                return
+        if not self.confirm(
+            self,
+            "Update finding review",
+            "Update finding " + finding_id + " to " + updates["status"] + "?\n\n"
+            "Only Confirmed or Resolved findings are included in standard reports.",
+        ):
+            return
+        self.api("POST", "/api/v42/findings/update", {
+            "finding_id": finding_id, "updates": updates,
+        }, success=lambda result: (
+            self.status.setText("Finding updated: " + str(result.get("finding", {}).get("status", ""))),
+            self.refresh_engagement_data(),
+        ), failure=lambda err: self.status.setText("Could not update finding: " + err))
+
+    def analyze_engagement(self) -> None:
+        engagement_id = self._engagement_id()
+        if not engagement_id:
+            self.status.setText("Select an engagement first.")
+            return
+        include_nvd = self.include_nvd.isChecked()
+        message = (
+            "Build the local inventory, triage findings, deduplicate similar entries, and group related observations?"
+            if not include_nvd else
+            "Build the local inventory and send observed product/version strings to NVD for candidate CVE matching?"
+        )
+        if not self.confirm(self, "Two-phase analysis", message):
+            return
+        from urllib.parse import quote
+        path = "/api/v42/analysis?engagement_id=" + quote(engagement_id, safe="") + "&include_nvd=" + ("1" if include_nvd else "0")
+        self.api("GET", path, success=lambda result: self.output.setPlainText(json.dumps(result, ensure_ascii=False, indent=2, default=str)),
+                 failure=lambda err: self.status.setText("Analysis failed: " + err), timeout=120.0)
+
+    def generate_ai_summary(self) -> None:
+        engagement_id = self._engagement_id()
+        if not engagement_id:
+            self.status.setText("Select an engagement first.")
+            return
+        if not self.confirm(self, "AI executive summary", "Send this engagement's assets and findings to the configured VibeSec AI provider? Review and edit the result before using it."):
+            return
+        self.api("POST", "/api/v42/analysis/ai-summary", {
+            "engagement_id": engagement_id, "provider": "auto",
+        }, success=lambda result: self._set_ai_summary(result),
+           failure=lambda err: self.status.setText("AI summary failed: " + err), timeout=90.0)
+
+    def _set_ai_summary(self, result: dict) -> None:
+        self.executive_summary.setPlainText(str(result.get("summary", "")))
+        self.status.setText("AI draft from " + str(result.get("provider", "configured provider")) + " · human review required.")
+
+    def save_note(self) -> None:
+        engagement_id = self._engagement_id()
+        title = self.note_title.text().strip()
+        body = self.note_body.text().strip()
+        if not engagement_id or not title or not body:
+            self.status.setText("Select an engagement and enter a note title and body.")
+            return
+        self.api("POST", "/api/v42/notes/add", {
+            "engagement_id": engagement_id, "title": title, "body": body,
+        }, success=lambda _result: (
+            self.note_title.clear(), self.note_body.clear(),
+            self.status.setText("Note saved."), self.refresh_engagement_data(),
+        ), failure=lambda err: self.status.setText("Could not save note: " + err))
 
     def _engagement_id(self) -> str:
         return str(self.engagement.currentData() or "")
