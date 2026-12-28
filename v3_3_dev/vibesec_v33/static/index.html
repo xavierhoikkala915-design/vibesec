@@ -894,7 +894,14 @@ function setChatPrompt(value) {
   box.focus();
 }
 function newChatTab() {
+  if(chatStreamController) stopChatGeneration();
   chatTabHistory=[];
+  chatTabLastPrompt="";
+  chatTabLastReply="";
+  const regenerate=document.getElementById("chatTabRegenerate");
+  const copy=document.getElementById("chatTabCopy");
+  if(regenerate)regenerate.disabled=true;
+  if(copy)copy.disabled=true;
   const feed=document.getElementById("chatTabFeed");
   feed.replaceChildren();
   appendChatTabBubble("ai","New conversation started. Your saved VibeSec v3.2 chat history is not deleted.","Chat");
@@ -920,7 +927,7 @@ async function toggleChatScreenShare() {
     chatScreenEnabled=true;
     button.textContent="▣ Stop screen share: ON";
     button.classList.add("primary");
-    label.textContent="Screen shared. A still image is included only when you send a chat message.";
+    label.textContent="Screen shared. A still image is sent to your selected AI provider with each message until you stop sharing.";
     const track=chatScreenStream.getVideoTracks()[0];
     if(track)track.addEventListener("ended",stopChatScreenShare,{once:true});
   } catch(error) {
