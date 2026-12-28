@@ -1310,21 +1310,22 @@ class MainWindow(QMainWindow):
 
         # Build lightweight placeholders now; construct each full workspace on first use.
         self.workspace_pages = {}
-        self.workspace_factories = {
-            "Chat": AIStudioPage,
-            "Built-in Browser": BrowserLabPage,
-            "Real Chrome + Extension": ChromeCompanionPage,
-            "JavaScript Lab": JavaScriptLabPage,
-            "Automation Center": AutomationCenterPage,
-            "Security Analyzer": SecurityAnalyzerPage,
-            "Tools & Playbooks": ToolsPlaybooksPage,
-            "Projects": ProjectsPage,
-            "Engagement Studio": EngagementStudioPage,
-            "Findings": FindingsPage,
-            "Reports": ReportsPage,
-            "Terminal & Workspace": TerminalWorkspacePage,
-            "Settings": SettingsPage,
-        }
+        page_definitions = [
+            ("Chat", AIStudioPage),
+            ("Built-in Browser", BrowserLabPage),
+            ("Real Chrome + Extension", ChromeCompanionPage),
+            ("JavaScript Lab", JavaScriptLabPage),
+            ("Automation Center", AutomationCenterPage),
+            ("Security Analyzer", SecurityAnalyzerPage),
+            ("Tools & Playbooks", ToolsPlaybooksPage),
+            ("Projects", ProjectsPage),
+            ("Engagement Studio", EngagementStudioPage),
+            ("Findings", FindingsPage),
+            ("Reports", ReportsPage),
+            ("Terminal & Workspace", TerminalWorkspacePage),
+            ("Settings", SettingsPage),
+        ]
+        self.workspace_factories = dict(page_definitions)
         self.workspace_placeholders = {}
         for name in self.workspace_factories:
             placeholder = QWidget()
