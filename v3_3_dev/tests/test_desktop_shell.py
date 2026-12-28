@@ -107,7 +107,7 @@ class DesktopShellStaticTests(unittest.TestCase):
 
     def test_workspace_pages_are_created_lazily(self):
         source = DESKTOP_APP.read_text(encoding="utf-8")
-        self.assertIn("self.workspace_factories = {", source)
+        self.assertIn("self.workspace_factories = dict(page_definitions)", source)
         self.assertIn("placeholder = QWidget()", source)
         self.assertIn("if name not in self.workspace_pages:", source)
         self.assertIn("page = page_class()", source)
