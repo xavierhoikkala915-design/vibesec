@@ -70,8 +70,8 @@ class DesktopShellStaticTests(unittest.TestCase):
     def test_desktop_uses_correct_v32_health_endpoint(self):
         app = DESKTOP_APP.read_text(encoding="utf-8")
         self.assertIn('V32_HEALTH_URL = "http://127.0.0.1:8888/api/health"', app)
-        self.assertIn("self._get_json(V32_HEALTH_URL)", app)
-        self.assertNotIn('self._get_json("http://127.0.0.1:8888/health")', app)
+        self.assertIn("_request_json(V32_HEALTH_URL", app)
+        self.assertNotIn('_request_json("http://127.0.0.1:8888/health")', app)
 
     def test_expected_client_disconnects_do_not_spam_broken_pipe_tracebacks(self):
         server = SERVER.read_text(encoding="utf-8")

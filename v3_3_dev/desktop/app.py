@@ -307,6 +307,7 @@ class BrowserLabPage(QWidget):
                 self.browser_dispatch.emit(handlers, result, error, key)
         )
         worker.finished.connect(lambda worker=worker: self._api_workers.discard(worker))
+        worker.finished.connect(worker.deleteLater)
         worker.start()
         return True
 
@@ -1563,6 +1564,7 @@ class MainWindow(QMainWindow):
         self._health_worker = worker
         worker.completed.connect(self._apply_health_snapshot)
         worker.finished.connect(lambda worker=worker: self._release_health_worker(worker))
+        worker.finished.connect(worker.deleteLater)
         worker.start()
 
     def _release_health_worker(self, worker: DesktopHealthWorker) -> None:
