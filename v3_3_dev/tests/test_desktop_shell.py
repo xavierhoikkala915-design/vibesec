@@ -98,10 +98,20 @@ class DesktopShellStaticTests(unittest.TestCase):
             self.assertIn(endpoint, source)
         for control in ("Launch Built-in Browser", "+ New Tab", "Refresh Tabs", "Close Tab", "Navigate"):
             self.assertIn(control, source)
-        self.assertIn('self.browser_lab_page = self.workspace_pages["Built-in Browser"]', source)
+        self.assertIn("self.browser_lab_page = None", source)
+        self.assertIn("self.workspace_factories", source)
+        self.assertIn("self.stack.replaceWidget(target_index, page)", source)
         self.assertIn('"Real Chrome + Extension"', source)
         self.assertIn('DashboardCard("Real Google Chrome"', source)
         self.assertIn("self.nav.setCurrentRow(2)", source)
+
+    def test_workspace_pages_are_created_lazily(self):
+        source = DESKTOP_APP.read_text(encoding="utf-8")
+        self.assertIn("self.workspace_factories = {", source)
+        self.assertIn("placeholder = QWidget()", source)
+        self.assertIn("if name not in self.workspace_pages:", source)
+        self.assertIn("page = page_class()", source)
+        self.assertIn("self.stack.replaceWidget(target_index, page)", source)
 
     def test_desktop_workspace_module_compiles(self):
         source = WORKSPACES.read_text(encoding="utf-8")
