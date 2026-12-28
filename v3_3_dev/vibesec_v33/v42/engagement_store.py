@@ -940,6 +940,8 @@ class EngagementStore:
             ):
                 if device.get(key) is not None:
                     device_metadata[key] = clean_text(device.get(key), limit)
+            if not device_metadata.get("hostname") and device_metadata.get("name"):
+                device_metadata["hostname"] = device_metadata["name"]
             if device_metadata:
                 metadata["device"] = device_metadata
 
