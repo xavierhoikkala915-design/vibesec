@@ -394,7 +394,7 @@ pipx install pip-audit
       </div>
       <div class="chatControls">
         <div class="row wrap" style="margin-bottom:7px">
-          <button class="small" onclick="toggleScreenShare()" id="screenButton">Share screen</button>
+          <button class="small" onclick="toggleScreenShare()" id="screenButton">Share screen: OFF</button>
           <button class="small" onclick="analyzeSharedScreen()">Analyze screen</button>
           <button class="small" onclick="voiceInput()" id="voiceButton">🎙 Voice input</button>
           <button class="small" onclick="toggleSpeech()" id="speechButton">🔊 Speak: Off</button>
@@ -403,7 +403,7 @@ pipx install pip-audit
         </div>
         <div class="row"><span class="muted tiny grow" id="hudModeLabel">Mode: Screen Analyst</span><span class="muted tiny" id="aiStatus">AI bridge idle</span></div>
         <textarea id="hudPrompt" placeholder="Ask VibeSec to explain what is happening, review a finding, or plan a safe test…" style="margin-top:7px"></textarea>
-        <div class="row" style="margin-top:7px"><select id="providerChoice" style="max-width:150px"><option value="auto">Auto provider</option><option value="google">Gemini</option><option value="groq">Groq</option><option value="openrouter">OpenRouter</option><option value="council">AI Council</option></select><button class="primary grow" onclick="sendHudMessage()">Send to VibeSec ➤</button></div>
+        <div class="row" style="margin-top:7px"><select id="providerChoice" style="max-width:150px"><option value="auto">Auto provider</option><option value="google">Gemini</option><option value="groq">Groq</option><option value="openrouter">OpenRouter</option><option value="council">AI Council</option></select><button class="primary grow" onclick="sendHudMessage()" id="hudSend">Send to VibeSec ➤</button><button class="small" id="hudStop" onclick="stopHudGeneration()" disabled>Stop</button><button class="small" id="hudRegenerate" onclick="regenerateHudMessage()" disabled>Regenerate</button><button class="small" id="hudCopy" onclick="copyHudReply()" disabled>Copy</button></div>
       </div>
     </section>
     <section class="card">
@@ -428,6 +428,9 @@ let selectedMode = "screen";
 let hudHistory = [];
 let screenStream = null;
 let screenVideo = null;
+let hudStreamController = null;
+let hudLastPrompt = "";
+let hudLastReply = "";
 let speechEnabled = false;
 let notificationsEnabled = false;
 let lastEventId = "";
@@ -1627,10 +1630,12 @@ function addBubble(role, text) {
   const feed = document.getElementById("chatFeed");
   const bubble = document.createElement("div");
   bubble.className = "bubble " + role;
-  bubble.appendChild(textNode("div", role === "user" ? "YOU" : "VIBESEC · " + selectedMode.toUpperCase(), "meta"));
-  bubble.appendChild(textNode("div", text));
+  const meta = textNode("div", role === "user" ? "YOU" : "VIBESEC · " + selectedMode.toUpperCase(), "meta");
+  const body = textNode("div", text);
+  bubble.append(meta, body);
   feed.appendChild(bubble);
   feed.scrollTop = feed.scrollHeight;
+  return {bubble, meta, body};
 }
 async function hudContext() {
   try {
@@ -1647,66 +1652,138 @@ async function hudContext() {
   } catch (error) { return "No browser context is available: " + error.message; }
   return "";
 }
-async function sendHudMessage(imageB64) {
+async function sendHudMessage(imageB64, promptOverride, regenerate=false) {
   const box = document.getElementById("hudPrompt");
-  const prompt = box.value.trim();
-  if (!prompt && !imageB64) return;
+  const prompt = (promptOverride !== undefined ? promptOverride : box.value).trim();
+  if (!prompt && !imageB64 && !screenStream) return;
+  if (hudStreamController) return;
   const actualPrompt = prompt || "Analyze the shared screen and explain the most relevant visible details.";
-  addBubble("user", actualPrompt);
+  const sendButton=document.getElementById("hudSend");
+  const stopButton=document.getElementById("hudStop");
+  const regenerateButton=document.getElementById("hudRegenerate");
+  const copyButton=document.getElementById("hudCopy");
+  sendButton.disabled=true;stopButton.disabled=false;regenerateButton.disabled=true;copyButton.disabled=true;
+  if(!regenerate)addBubble("user", actualPrompt);
   box.value = "";
-  status("aiStatus", "Thinking…");
+  status("aiStatus", screenStream || imageB64 ? "Capturing / sending screen context…" : "Connecting to AI…");
+  const live=addBubble("ai","");
+  live.meta.textContent="VIBESEC · "+selectedMode.toUpperCase()+" · connecting…";
+  const controller=new AbortController();
+  hudStreamController=controller;
+  let reply="";
   try {
     const context = await hudContext();
-    const result = await api("/api/assistant", {
+    let attachedImage=imageB64 || null;
+    if(!attachedImage && screenStream && screenVideo) attachedImage=await captureHudScreenImage();
+    const requestHistory=regenerate?hudHistory.slice(0,-2):hudHistory.slice(-10);
+    const result=await streamAssistant({
       prompt: actualPrompt, mode: selectedMode, context: context,
-      history: hudHistory.slice(-10),
+      history: requestHistory,
       provider: document.getElementById("providerChoice").value,
       target: document.getElementById("scopeOrigin").value.trim(),
-      image_b64: imageB64 || ""
-    });
-    const reply = result.reply || "(No reply returned.)";
-    addBubble("ai", reply + "\n\nProvider: " + (result.provider || "VibeSec AI"));
-    hudHistory.push({role: "user", text: actualPrompt}, {role: "ai", text: reply});
-    hudHistory = hudHistory.slice(-20);
-    status("aiStatus", result.provider || "Connected");
+      image_b64: attachedImage || ""
+    },provider=>{
+      live.meta.textContent="VIBESEC · "+provider+" · "+selectedMode.toUpperCase();
+      status("aiStatus","Generating · "+provider);
+    },chunk=>{
+      reply+=chunk;
+      live.body.textContent=reply;
+      document.getElementById("chatFeed").scrollTop=document.getElementById("chatFeed").scrollHeight;
+    },controller.signal);
+    reply=result.reply || reply;
+    live.meta.textContent="VIBESEC · "+(result.provider||"AI")+" · "+selectedMode.toUpperCase();
+    hudHistory=requestHistory.concat([{role:"user",text:actualPrompt},{role:"ai",text:reply}]).slice(-20);
+    hudLastPrompt=actualPrompt;hudLastReply=reply;
+    regenerateButton.disabled=false;copyButton.disabled=!reply;
+    status("aiStatus",(result.provider||"Connected")+(attachedImage?" · screen analyzed":""));
     if (speechEnabled && "speechSynthesis" in window) {
       window.speechSynthesis.cancel();
       window.speechSynthesis.speak(new SpeechSynthesisUtterance(reply.slice(0, 1800)));
     }
   } catch (error) {
-    addBubble("ai", error.message + "\n\nStart VibeSec v3.2 on port 8888 and verify your provider key in Settings.");
-    status("aiStatus", "AI bridge offline");
+    if(error.name==="AbortError") {
+      live.body.textContent=reply ? reply+"\\n\\n[Generation stopped.]" : "Generation stopped.";
+      status("aiStatus","Generation stopped.");
+      if(reply){hudLastPrompt=actualPrompt;hudLastReply=reply;regenerateButton.disabled=false;copyButton.disabled=false;}
+    } else {
+      live.body.textContent=(reply?reply+"\\n\\n":"")+error.message+"\\n\\nCheck that your AI provider key is configured.";
+      status("aiStatus","AI request failed");
+    }
+  } finally {
+    if(hudStreamController===controller)hudStreamController=null;
+    sendButton.disabled=false;stopButton.disabled=true;
   }
 }
+function stopHudGeneration() {
+  if(hudStreamController) {
+    hudStreamController.abort();
+    status("aiStatus","Stopping generation…");
+  }
+}
+async function copyHudReply() {
+  if(!hudLastReply)return;
+  try {
+    await navigator.clipboard.writeText(hudLastReply);
+    status("aiStatus","Latest reply copied.");
+  } catch(error) { status("aiStatus","Clipboard unavailable: "+error.message); }
+}
+function regenerateHudMessage() {
+  if(hudLastPrompt && !hudStreamController) sendHudMessage(null,hudLastPrompt,true);
+}
+async function captureHudScreenImage() {
+  if(!screenStream || !screenVideo || !screenVideo.videoWidth) throw new Error("The shared screen is not ready. Stop and start screen sharing again.");
+  const scale=Math.min(1,1100/Math.max(screenVideo.videoWidth,screenVideo.videoHeight));
+  const canvas=document.createElement("canvas");
+  canvas.width=Math.max(1,Math.round(screenVideo.videoWidth*scale));
+  canvas.height=Math.max(1,Math.round(screenVideo.videoHeight*scale));
+  canvas.getContext("2d",{alpha:false}).drawImage(screenVideo,0,0,canvas.width,canvas.height);
+  let blob=await new Promise((resolve,reject)=>canvas.toBlob(value=>value?resolve(value):reject(new Error("Could not capture the screen.")),"image/jpeg",0.64));
+  if(blob.size>480000) {
+    const factor=Math.sqrt(480000/blob.size)*0.92;
+    canvas.width=Math.max(1,Math.round(canvas.width*factor));
+    canvas.height=Math.max(1,Math.round(canvas.height*factor));
+    canvas.getContext("2d",{alpha:false}).drawImage(screenVideo,0,0,canvas.width,canvas.height);
+    blob=await new Promise((resolve,reject)=>canvas.toBlob(value=>value?resolve(value):reject(new Error("Could not compress the screen image.")),"image/jpeg",0.58));
+  }
+  if(blob.size>500000)throw new Error("Screen image is too large for this local request. Share a smaller window or reduce display resolution.");
+  const dataUrl=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(new Error("Could not encode the screen image."));reader.readAsDataURL(blob);});
+  return dataUrl.split(",")[1];
+}
+
 async function toggleScreenShare() {
   if (screenStream) {
     screenStream.getTracks().forEach(function(track) { track.stop(); });
     screenStream = null;
     screenVideo = null;
-    status("screenButton", "Share screen");
+    status("screenButton", "Share screen: OFF");
+    status("aiStatus","Screen sharing off · no screen images will be sent.");
     return;
   }
   try {
-    screenStream = await navigator.mediaDevices.getDisplayMedia({video: true, audio: false});
+    if(!navigator.mediaDevices?.getDisplayMedia)throw new Error("Screen sharing is not supported in this browser.");
+    screenStream = await navigator.mediaDevices.getDisplayMedia({video: {width:{ideal:1280},height:{ideal:800}}, audio: false});
     screenVideo = document.createElement("video");
     screenVideo.srcObject = screenStream;
     screenVideo.muted = true;
+    screenVideo.autoplay = true;
+    screenVideo.playsInline = true;
     await screenVideo.play();
     screenStream.getVideoTracks()[0].addEventListener("ended", function() {
-      screenStream = null; screenVideo = null; status("screenButton", "Share screen");
-    });
-    status("screenButton", "Screen shared");
-  } catch (error) { alert("Screen sharing was not started: " + error.message); }
+      screenStream = null; screenVideo = null; status("screenButton", "Share screen: OFF");
+      status("aiStatus","Screen sharing stopped · no screen images will be sent.");
+    },{once:true});
+    status("screenButton", "Stop sharing: ON");
+    status("aiStatus","Screen shared · a still image is sent with each HUD message.");
+  } catch (error) {
+    screenStream=null;screenVideo=null;
+    status("screenButton","Share screen: OFF");
+    alert("Screen sharing was not started: " + error.message);
+  }
 }
 async function analyzeSharedScreen() {
   if (!screenStream || !screenVideo) return alert("Share your screen first.");
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.min(1600, screenVideo.videoWidth || 1280);
-  canvas.height = Math.round(canvas.width * (screenVideo.videoHeight || 720) / (screenVideo.videoWidth || 1280));
-  canvas.getContext("2d").drawImage(screenVideo, 0, 0, canvas.width, canvas.height);
-  const base64 = canvas.toDataURL("image/jpeg", 0.78).split(",")[1];
   selectMode("screen");
-  await sendHudMessage(base64);
+  await sendHudMessage(await captureHudScreenImage());
 }
 async function voiceInput() {
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
