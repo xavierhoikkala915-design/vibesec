@@ -210,7 +210,7 @@ class V33Handler(BaseHTTPRequestHandler):
                     "version": __version__,
                     "host": HOST,
                     "port": PORT,
-                    "browser": BROWSER.call("status"),
+                    "browser": BROWSER.snapshot(),
                     "scopes": len(SCOPE.list()),
                     "v32_chat_url": V32_CHAT_URL,
                 })
