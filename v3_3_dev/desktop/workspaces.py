@@ -82,6 +82,38 @@ class ApiWorker(QThread):
             self.failed.emit(str(exc))
 
 
+class DownloadWorker(QThread):
+    succeeded = Signal(bytes)
+    failed = Signal(str)
+
+    def __init__(self, path: str, max_bytes: int = 5 * 1024 * 1024):
+        super().__init__()
+        self.path = path
+        self.max_bytes = max_bytes
+
+    def run(self) -> None:
+        try:
+            token = _token()
+            if len(token) < 32:
+                raise RuntimeError("VibeSec local pairing token is missing.")
+            request = urllib.request.Request(
+                APP_URL + self.path,
+                headers={"Accept": "application/octet-stream", "X-VibeSec-Token": token},
+                method="GET",
+            )
+            with urllib.request.urlopen(request, timeout=30.0) as response:
+                raw = response.read(self.max_bytes + 1)
+            if not raw or len(raw) > self.max_bytes:
+                raise RuntimeError("The evidence download is empty or exceeds the 5 MB limit.")
+            self.succeeded.emit(raw)
+        except urllib.error.HTTPError as exc:
+            detail = exc.read(2000).decode("utf-8", errors="replace")
+            raise_message = f"Evidence download returned HTTP {exc.code}: {detail}"
+            self.failed.emit(raise_message)
+        except Exception as exc:
+            self.failed.emit(str(exc))
+
+
 class ProcessWorker(QThread):
     succeeded = Signal(str)
     failed = Signal(str)
@@ -1708,6 +1740,32 @@ class EngagementStudioPage(WorkspacePage):
         note_row.addWidget(note_button)
         root.addLayout(note_row)
 
+        root.addWidget(self.heading("EVIDENCE ATTACHMENTS"))
+        root.addWidget(self.muted(
+            "Attach screenshots, logs, text, JSON, CSV, or PDF evidence to this engagement. "
+            "Files are stored locally with generated filenames, size limits, SHA-256 integrity checks, "
+            "and engagement-scoped access."
+        ))
+        evidence_row = QHBoxLayout()
+        self.evidence_attachments = QComboBox()
+        self.evidence_attachments.setMinimumWidth(300)
+        self.evidence_attach_button = QPushButton("Attach Evidence File")
+        self.evidence_attach_button.clicked.connect(self.attach_evidence)
+        self.evidence_refresh_button = QPushButton("Refresh")
+        self.evidence_refresh_button.clicked.connect(self.refresh_evidence)
+        self.evidence_download_button = QPushButton("Download Selected")
+        self.evidence_download_button.clicked.connect(self.download_evidence)
+        self.evidence_delete_button = QPushButton("Delete Selected")
+        self.evidence_delete_button.clicked.connect(self.delete_evidence)
+        evidence_row.addWidget(self.evidence_attachments, 2)
+        evidence_row.addWidget(self.evidence_attach_button)
+        evidence_row.addWidget(self.evidence_refresh_button)
+        evidence_row.addWidget(self.evidence_download_button)
+        evidence_row.addWidget(self.evidence_delete_button)
+        root.addLayout(evidence_row)
+        self._evidence_rows: dict[str, dict] = {}
+        self._download_workers: set[DownloadWorker] = set()
+
         report_row = QHBoxLayout()
         self.include_unverified = QCheckBox("Include incomplete / unverified findings")
         self.include_unverified.setChecked(False)
@@ -1903,6 +1961,151 @@ class EngagementStudioPage(WorkspacePage):
             self.status.setText("Note saved."), self.refresh_engagement_data(),
         ), failure=lambda err: self.status.setText("Could not save note: " + err))
 
+    def refresh_evidence(self, engagement_id: str | None = None) -> None:
+        engagement_id = engagement_id or self._engagement_id()
+        if not engagement_id or not hasattr(self, "evidence_attachments"):
+            return
+        from urllib.parse import quote
+        self.api(
+            "GET",
+            "/api/v42/evidence?engagement_id=" + quote(engagement_id, safe=""),
+            success=self._show_evidence,
+            failure=lambda err: self.status.setText("Could not load evidence attachments: " + err),
+        )
+
+    def _show_evidence(self, result: dict) -> None:
+        rows = result.get("attachments", [])
+        self._evidence_rows = {
+            str(row.get("id")): row for row in rows
+            if isinstance(row, dict) and row.get("id")
+        }
+        selected = str(self.evidence_attachments.currentData() or "")
+        self.evidence_attachments.clear()
+        for attachment_id, row in self._evidence_rows.items():
+            filename = str(row.get("filename") or "evidence")
+            size = int(row.get("size_bytes") or 0)
+            self.evidence_attachments.addItem(
+                f"{filename} · {size:,} bytes · {row.get('created_at', '')}",
+                attachment_id,
+            )
+        if selected:
+            index = self.evidence_attachments.findData(selected)
+            if index >= 0:
+                self.evidence_attachments.setCurrentIndex(index)
+        if not rows:
+            self.status.setText("No evidence attachments in this engagement yet.")
+
+    def attach_evidence(self) -> None:
+        engagement_id = self._engagement_id()
+        if not engagement_id:
+            self.status.setText("Select an engagement before attaching evidence.")
+            return
+        path, _selected = QFileDialog.getOpenFileName(
+            self,
+            "Attach Evidence File",
+            str(Path.home()),
+            "Evidence files (*.png *.jpg *.jpeg *.webp *.txt *.log *.json *.csv *.pdf)",
+        )
+        if not path:
+            return
+        file_path = Path(path)
+        try:
+            raw = file_path.read_bytes()
+        except OSError as exc:
+            self.status.setText("Could not read evidence file: " + str(exc))
+            return
+        if not raw or len(raw) > 5 * 1024 * 1024:
+            self.status.setText("Evidence files must be between 1 byte and 5 MB.")
+            return
+        if not self.confirm(
+            self,
+            "Attach evidence",
+            f"Attach this file to the selected engagement?\n\n{file_path.name}\n{len(raw):,} bytes\n\n"
+            "The file will be stored locally. Do not attach passwords, API keys, session tokens, or unnecessary personal data.",
+        ):
+            return
+        payload = {
+            "engagement_id": engagement_id,
+            "filename": file_path.name,
+            "data_b64": self._base64.b64encode(raw).decode("ascii"),
+            "description": "Evidence attached from VibeSec Engagement Studio.",
+        }
+        self.evidence_attach_button.setEnabled(False)
+        self.api(
+            "POST", "/api/v42/evidence/add", payload,
+            success=lambda result: (
+                self.evidence_attach_button.setEnabled(True),
+                self.status.setText("Evidence attached · SHA-256 " + str(result.get("attachment", {}).get("sha256", ""))),
+                self.refresh_evidence(engagement_id),
+            ),
+            failure=lambda err: (
+                self.evidence_attach_button.setEnabled(True),
+                self.status.setText("Could not attach evidence: " + err),
+            ),
+            timeout=45.0,
+        )
+
+    def download_evidence(self) -> None:
+        attachment_id = str(self.evidence_attachments.currentData() or "")
+        row = self._evidence_rows.get(attachment_id)
+        engagement_id = self._engagement_id()
+        if not attachment_id or not row or not engagement_id:
+            self.status.setText("Select an evidence attachment first.")
+            return
+        filename = str(row.get("filename") or "evidence.bin")
+        save_path, _selected = QFileDialog.getSaveFileName(
+            self, "Save Evidence Attachment", str(Path.home() / filename), "All files (*)"
+        )
+        if not save_path:
+            return
+        from urllib.parse import quote
+        api_path = (
+            "/api/v42/evidence/download?engagement_id=" + quote(engagement_id, safe="")
+            + "&id=" + quote(attachment_id, safe="")
+        )
+        worker = DownloadWorker(api_path)
+        self._download_workers.add(worker)
+        worker.succeeded.connect(lambda raw, target=save_path: self._evidence_downloaded(target, raw))
+        worker.failed.connect(lambda err: self.status.setText("Evidence download failed: " + err))
+        worker.finished.connect(lambda worker=worker: self._download_workers.discard(worker))
+        self.status.setText("Downloading selected evidence attachment...")
+        worker.start()
+
+    def _evidence_downloaded(self, save_path: str, raw: bytes) -> None:
+        try:
+            target = Path(save_path)
+            target.write_bytes(raw)
+            try:
+                os.chmod(target, 0o600)
+            except OSError:
+                pass
+            self.status.setText(f"Evidence saved to {target} · {len(raw):,} bytes.")
+        except OSError as exc:
+            self.status.setText("Could not save downloaded evidence: " + str(exc))
+
+    def delete_evidence(self) -> None:
+        attachment_id = str(self.evidence_attachments.currentData() or "")
+        row = self._evidence_rows.get(attachment_id)
+        engagement_id = self._engagement_id()
+        if not attachment_id or not row or not engagement_id:
+            self.status.setText("Select an evidence attachment first.")
+            return
+        if not self.confirm(
+            self,
+            "Delete evidence attachment",
+            "Permanently delete this local evidence file and its metadata?\n\n" + str(row.get("filename", "evidence")),
+        ):
+            return
+        self.api(
+            "POST", "/api/v42/evidence/delete",
+            {"engagement_id": engagement_id, "attachment_id": attachment_id},
+            success=lambda _result: (
+                self.status.setText("Evidence attachment deleted."),
+                self.refresh_evidence(engagement_id),
+            ),
+            failure=lambda err: self.status.setText("Could not delete evidence: " + err),
+        )
+
     def _engagement_id(self) -> str:
         return str(self.engagement.currentData() or "")
 
@@ -1947,6 +2150,7 @@ class EngagementStudioPage(WorkspacePage):
         encoded = quote(engagement_id, safe="")
         def assets_loaded(assets_result: dict) -> None:
             self._last_assets = assets_result.get("assets", [])
+            self.refresh_evidence(engagement_id)
             self._refresh_findings_and_scans(engagement_id)
         self.api("GET", "/api/v42/assets?engagement_id=" + encoded, success=assets_loaded,
                  failure=lambda err: self.status.setText("Could not load assets: " + err))
